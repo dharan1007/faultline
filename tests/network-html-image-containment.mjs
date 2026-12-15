@@ -26,7 +26,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<img id="asset" src="http://127.0.0.1:${sinkPort}/dependency.png" alt="dependency">`,
       css:'',
       js:'',

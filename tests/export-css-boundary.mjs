@@ -14,9 +14,9 @@ try{
   await page.waitForFunction(()=>window.faultline);
 
   let state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<main id="payload">safe</main>'}),{revision:state.revision});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"document.body.dataset.canonicalJs='executed';"}),{revision:state.revision});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'css',source:"body{display:block}</style><script id='css-export-breakout'>document.body.dataset.cssExportBreakout='executed'</script><style>main{display:block}"}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:'<main id="payload">safe</main>'}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"document.body.dataset.canonicalJs='executed';"}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'css',source:"body{display:block}</style><script id='css-export-breakout'>document.body.dataset.cssExportBreakout='executed'</script><style>main{display:block}"}),{revision:state.revision});
 
   const exported=await page.evaluate(()=>window.faultline.exportCase());
   const reproducer=await browser.newPage();

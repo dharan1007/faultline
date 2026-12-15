@@ -21,7 +21,7 @@ try {
 
   await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    window.faultline.loadCase({
+    window.faultline.loadCase({trustedSource:true,
       expectedRevision:current.revision,
       case:{
         html:`<main id="payload">contained</main><a id="escape" href="http://127.0.0.1:${sinkPort}/preview-escape">escape</a>`,

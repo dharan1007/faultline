@@ -25,7 +25,7 @@ try{
     js:'Promise.reject(new Error("ASYNC_FAULT"));',
     oracle:{kind:'runtime_error',selector:'',property:'',equals:'ASYNC_FAULT',action:{kind:'none',selector:''},delayMs:20}
   };
-  const loaded=await page.evaluate(({revision,nextCase})=>window.faultline.loadCase({expectedRevision:revision,case:nextCase}),{revision:initial.revision,nextCase:asyncFailureCase});
+  const loaded=await page.evaluate(({revision,nextCase})=>window.faultline.loadCase({trustedSource:true,expectedRevision:revision,case:nextCase}),{revision:initial.revision,nextCase:asyncFailureCase});
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:loaded.revision});
 
   assert.equal(result.status,'FAIL','an unhandled rejected Promise must satisfy a matching runtime_error oracle');

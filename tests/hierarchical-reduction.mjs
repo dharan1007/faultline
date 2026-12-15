@@ -27,7 +27,7 @@ try{
 
   const loaded=await page.evaluate(async nestedCase=>{
     const before=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:before.revision,case:nestedCase});
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:before.revision,case:nestedCase});
   },nestedCase);
 
   const initialUnits=await page.evaluate(()=>window.faultline.units({targetAxis:'html'}));

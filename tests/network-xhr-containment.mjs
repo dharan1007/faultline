@@ -21,7 +21,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<main id="payload">contained</main>',
       css:'',
       js:`try{const xhr=new XMLHttpRequest();xhr.open('GET','http://127.0.0.1:${sinkPort}/xhr-escape');xhr.send()}catch{};document.querySelector('#payload').dataset.afterXhr='yes'`,

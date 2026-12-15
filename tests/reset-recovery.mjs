@@ -28,7 +28,7 @@ try{
     oracle:{kind:'dom_exists',selector:'#trigger',equals:true,action:{kind:'none',selector:''},delayMs:0}
   };
 
-  const loaded=await page.evaluate(({customCase})=>window.faultline.loadCase({expectedRevision:'r1',case:customCase}),{customCase});
+  const loaded=await page.evaluate(({customCase})=>window.faultline.loadCase({trustedSource:true,expectedRevision:'r1',case:customCase}),{customCase});
   assert.equal(loaded.revision,'r2');
 
   const reset=await page.evaluate(()=>window.faultline.resetCase({expectedRevision:'r2'}));

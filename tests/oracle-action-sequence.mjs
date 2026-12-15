@@ -24,7 +24,7 @@ try{
   assert.equal(actionSchema.properties.steps?.maxItems,8,'sequence actions must be bounded to a deterministic maximum');
 
   const start=await page.evaluate(()=>window.faultline.inspect());
-  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({
+  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({trustedSource:true,
     expectedRevision,
     case:{
       html:'<label>Name <input id="name"></label><button id="submit" type="button">Submit</button><div id="status">idle</div>',

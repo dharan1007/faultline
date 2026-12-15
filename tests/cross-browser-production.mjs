@@ -30,7 +30,7 @@ try{
       assert.equal(baseline.status,'FAIL',`${name} did not preserve baseline failure`);
 
       const beforeContainment=await page.evaluate(()=>window.faultline.inspect());
-      const changed=await page.evaluate(({expectedRevision,source})=>window.faultline.applySource({expectedRevision,targetAxis:'js',source}),{expectedRevision:beforeContainment.revision,source:"fetch('/__faultline_cross_browser_escape__').catch(()=>{});"});
+      const changed=await page.evaluate(({expectedRevision,source})=>window.faultline.applySource({trustedSource:true,expectedRevision,targetAxis:'js',source}),{expectedRevision:beforeContainment.revision,source:"fetch('/__faultline_cross_browser_escape__').catch(()=>{});"});
       const contained=await page.evaluate(expectedRevision=>window.faultline.run({expectedRevision}),changed.revision);
       assert.equal(contained.status,'UNRESOLVED',`${name} network attempt should not execute`);
       assert.equal(contained.evidence?.reason,'UNSAFE_NETWORK',`${name} did not classify network containment`);

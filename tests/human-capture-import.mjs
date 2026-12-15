@@ -44,6 +44,8 @@ try{
 
   await file.setInputFiles({name:'failure.faultline.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(capture))});
   assert.equal(await page.evaluate(()=>window.faultline.inspect().revision),before,'selecting a capture must never mutate canonical state');
+  assert.equal(await verify.isDisabled(),true);
+  await page.locator("#trust-capture").check();
   assert.equal(await verify.isEnabled(),true);
   assert.match(await page.locator('#capture-summary').innerText(),/save remains disabled/);
   assert.match(await page.locator('#capture-summary').innerText(),/<img src=x onerror=/,'untrusted metadata must render as text');
@@ -53,7 +55,7 @@ try{
   await page.keyboard.press('Enter');
   await page.waitForFunction(previous=>window.faultline.inspect().revision!==previous,before);
   const after=await page.evaluate(()=>window.faultline.inspect());
-  assert.equal(after.captureProvenance.provenance.testTitle,'save remains disabled');
+  assert.deepEqual(after.captureProvenance.provenance,{adapter:'@faultline/playwright-capture'});
   assert.match(await page.locator('#capture-status').innerText(),/Imported.*FAIL/i);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'capture workflow must not introduce mobile horizontal overflow');
   console.log('Human capture import PASS: file selection is non-mutating, provenance-safe, keyboard-operable, and verification commits only reproduced failure.');

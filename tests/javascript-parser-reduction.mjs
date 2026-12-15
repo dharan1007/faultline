@@ -36,7 +36,7 @@ console.warn('root noise');`,
 
   const loaded=await page.evaluate(async failingCase=>{
     const before=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:before.revision,case:failingCase});
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:before.revision,case:failingCase});
   },failingCase);
 
   const initial=await page.evaluate(()=>window.faultline.units({targetAxis:'js'}));

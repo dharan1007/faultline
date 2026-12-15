@@ -28,17 +28,17 @@ try{
     const pending=tool.execute({expectedRevision:testedRevision});
     await new Promise(r=>setTimeout(r,60));
     const current=window.faultline.inspect();
-    const edited=window.faultline.applySource({expectedRevision:current.revision,targetAxis:'css',source:`${current.case.css}\n/* concurrent run edit */`});
-    const result=JSON.parse(await pending);
-    return {result,currentRevision:edited.revision};
+    const edited=window.faultline.applySource({trustedSource:true,expectedRevision:current.revision,targetAxis:'css',source:`${current.case.css}\n/* concurrent run edit */`});
+    const error=await pending.then(()=>null,e=>e.message);
+    return {error,currentRevision:edited.revision};
   },prepared.revision);
 
   assert.notEqual(runRace.currentRevision,prepared.revision,'run race fixture must advance canonical state while the sandbox is executing');
-  assert.equal(runRace.result.testedRevision,prepared.revision,'run response must identify the exact canonical revision executed even after canonical state advances');
+  assert.match(runRace.error,/STALE_REVISION/,'stale run results must be rejected');
 
   const probeSetup=await page.evaluate(()=>{
     const state=window.faultline.inspect();
-    const unit=window.faultline.units({targetAxis:'html'}).units[0];
+    const unit=window.faultline.units({targetAxis:'html'}).units.find(u=>u.text.includes('Irrelevant debug noise'));
     if(!unit)throw new Error('TEST_SETUP_NO_HTML_UNIT');
     return {revision:state.revision,unitId:unit.id};
   });
@@ -48,15 +48,15 @@ try{
     const pending=tool.execute({expectedRevision:setup.revision,targetAxis:'html',unitId:setup.unitId});
     await new Promise(r=>setTimeout(r,60));
     const current=window.faultline.inspect();
-    const edited=window.faultline.applySource({expectedRevision:current.revision,targetAxis:'css',source:`${current.case.css}\n/* concurrent probe edit */`});
-    const result=JSON.parse(await pending);
-    return {result,currentRevision:edited.revision};
+    const edited=window.faultline.applySource({trustedSource:true,expectedRevision:current.revision,targetAxis:'css',source:`${current.case.css}\n/* concurrent probe edit */`});
+    const error=await pending.then(()=>null,e=>e.message);
+    return {error,currentRevision:edited.revision};
   },probeSetup);
 
   assert.notEqual(probeRace.currentRevision,probeSetup.revision,'probe race fixture must advance canonical state while the candidate is executing');
-  assert.equal(probeRace.result.testedRevision,probeSetup.revision,'probe response must identify the exact canonical revision tested even after canonical state advances');
+  assert.match(probeRace.error,/STALE_REVISION/,'stale probe results must be rejected');
 
-  console.log('Operation result lineage PASS: run and probe responses identify the exact executed revision across concurrent canonical edits.');
+  console.log('Operation result lineage PASS: stale run and probe results are rejected after concurrent canonical edits.');
 } finally {
   if(browser)await browser.close();
   server.kill('SIGTERM');

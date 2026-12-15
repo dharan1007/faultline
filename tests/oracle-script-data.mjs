@@ -14,8 +14,8 @@ try{
   await page.waitForFunction(()=>window.faultline);
 
   let state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<div id="payload"></div>'}),{revision:state.revision});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#payload').textContent='</script>';"}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:'<div id="payload"></div>'}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#payload').textContent='</script>';"}),{revision:state.revision});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'dom_property',selector:'#payload',property:'textContent',equals:'</script>',action:{kind:'none'},delayMs:0}}),{revision:state.revision});
 
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});

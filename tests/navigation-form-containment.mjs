@@ -23,7 +23,7 @@ try {
 
   const loadFormCase=async js=>page.evaluate(({sinkPort,js})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({
+    return window.faultline.loadCase({trustedSource:true,
       expectedRevision:current.revision,
       case:{
         html:`<main id="payload">contained</main><form id="escape-form" action="http://127.0.0.1:${sinkPort}/form-escape" method="post"><button id="submitter" type="submit">Submit</button></form>`,
@@ -56,7 +56,7 @@ try {
 
   const invalidState=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<main id="payload">contained</main><form id="invalid-form" action="http://127.0.0.1:${sinkPort}/invalid"><input required><button type="submit">Submit</button></form>`,
       css:'',js:"document.querySelector('#invalid-form').requestSubmit()",
       oracle:{kind:'dom_exists',selector:'#payload',equals:true,action:{kind:'none'},delayMs:0}

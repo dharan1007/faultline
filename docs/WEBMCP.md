@@ -34,15 +34,15 @@ The interface exposes causal operations rather than unrestricted browser scripti
 - `pinned` — whether the user directly pinned the unit;
 - `protectedByDescendant` — whether removing this unit would indirectly remove a directly pinned descendant.
 
-HTML exposes balanced element-subtree hierarchy. CSS exposes rules and declaration children. JavaScript currently remains flat statement-level (`parentId: null`, `depth: 0`). The browser API and WebMCP return the same canonical hierarchy; agents should not reconstruct a second tree from source text.
+HTML exposes balanced element-subtree hierarchy. CSS exposes rules and declaration children. JavaScript exposes Acorn statement and class member hierarchy. Invalid JavaScript has no reducible units. The browser API and WebMCP return the same canonical hierarchy; agents should not reconstruct a second tree from source text.
 
 Pins close upward for reduction/probe safety. `faultline_probe` rejects both directly pinned units and ancestors protected by a pinned descendant. During successful reductions, direct pins are remapped to surviving structural units after earlier removals shift source offsets. Ambiguous or missing remaps fail before canonical commit.
 
-`faultline_reduce` uses one global `maxTrials` budget for the invocation. HTML and CSS are reduced coarse-to-fine over non-overlapping structural frontiers; JavaScript retains its bounded flat statement reducer. The final candidate must independently reproduce `FAIL` before source or remapped pins commit.
+`faultline_reduce` uses one global `maxTrials` budget for the invocation. HTML and CSS are reduced coarse-to-fine over non-overlapping structural frontiers; JavaScript uses the same bounded semantic deletion search. The final candidate must independently reproduce `FAIL` before source or remapped pins commit.
 
 ## Playwright capture import
 
-`faultline_import_capture` accepts a bounded `faultline.capture.v1` artifact, validates and normalizes it, runs the normalized case in the isolated sandbox, and commits it only when the captured failure independently reproduces as `FAIL`. A rejected, aborted, stale, unresolved, non-reproducing, or non-durable import leaves the canonical case unchanged. Capture provenance is retained in `faultline_export` output.
+`faultline_import_capture` accepts a bounded `faultline.capture.v1` artifact, validates and normalizes it, requires source already trusted in the current browser session, runs the normalized case in the restricted iframe, and commits it only when the captured failure independently reproduces as `FAIL`. A rejected, aborted, stale, unresolved, non-reproducing, or non-durable import leaves the canonical case unchanged. Capture provenance is retained in `faultline_export` output.
 
 ## Deterministic oracle measurements
 

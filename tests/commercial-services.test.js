@@ -18,13 +18,10 @@ test('FAULTLINE ships a public paid-debugging services surface',()=>{
   assert.doesNotMatch(html,/rzp_(?:test|live)_[A-Za-z0-9]+/,'no Razorpay credential may be embedded in public HTML');
 });
 
-test('commercial checkout fails closed without a configured HTTPS payment URL',()=>{
-  assert.equal(existsSync('src/commercial-cta.js'),true,'commercial checkout module must exist');
+test('public payment remains disabled until acceptance',()=>{
   const cta=read('src/commercial-cta.js');
-  assert.match(cta,/commercial-config\.json/);
-  assert.match(cta,/https:/);
-  assert.match(cta,/payment/i);
-  assert.match(cta,/https:\/\/tally\.so\/r\/WOL5eP/);
+  assert.match(cta,/removeAttribute\('href'\)/);assert.match(cta,/aria-disabled/);
+  assert.match(cta,/Payment link issued after acceptance/);assert.doesNotMatch(cta,/rzp\.io/);
 });
 
 test('production build and support contract include commercial assets and paid SLA semantics',()=>{
@@ -46,11 +43,8 @@ test('clean /services URL is routed to the paid services document',()=>{
   assert.match(vercel,/"destination"\s*:\s*"\/services\.html"/);
 });
 
-test('paid services are discoverable and use the approved public Razorpay checkout',()=>{
-  const index=read('index.html');
-  const build=read('scripts-build.mjs');
+test('paid services are discoverable and payment requires acceptance',()=>{
+  const index=read('index.html'),build=read('scripts-build.mjs');
   assert.match(index,/href="\/services"[^>]*>Services<\/a>/);
-  assert.match(build,/https:\/\/rzp\.io\/rzp\/NYIbiiT/);
-  assert.match(build,/Razorpay/);
-  assert.doesNotMatch(build,/rzp_(?:test|live)_[A-Za-z0-9]+/,'no Razorpay API credential may be embedded in the build');
+  assert.match(build,/paymentAfterAcceptance:true/);assert.doesNotMatch(build,/rzp\.io|rzp_(?:test|live)_[A-Za-z0-9]+/);
 });

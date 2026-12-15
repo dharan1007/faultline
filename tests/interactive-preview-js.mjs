@@ -15,7 +15,7 @@ try {
 
   await page.evaluate(()=>{
     const current=window.faultline.inspect();
-    window.faultline.loadCase({
+    window.faultline.loadCase({trustedSource:true,
       expectedRevision:current.revision,
       case:{
         html:'<main><p id="preview-js">before</p></main>',

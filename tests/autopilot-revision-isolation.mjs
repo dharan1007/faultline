@@ -34,7 +34,7 @@ try{
     await new Promise(r=>setTimeout(r,60));
     const beforeConcurrent=window.faultline.inspect();
     const marker='/* concurrent owner edit */';
-    const concurrent=window.faultline.applySource({
+    const concurrent=window.faultline.applySource({trustedSource:true,
       expectedRevision:beforeConcurrent.revision,
       targetAxis:'css',
       source:`${beforeConcurrent.case.css}\n${marker}`

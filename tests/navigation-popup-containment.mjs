@@ -18,9 +18,9 @@ try{
   await page.goto(`http://127.0.0.1:${appPort}/`,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>window.faultline);
   let state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<main id="payload">contained</main>'}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:'<main id="payload">contained</main>'}),{revision:state.revision});
   const js=`window.open('http://127.0.0.1:${sinkPort}/popup-escape','_blank')`;
-  state=await page.evaluate(({revision,js})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:js}),{revision:state.revision,js});
+  state=await page.evaluate(({revision,js})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:js}),{revision:state.revision,js});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'dom_exists',selector:'#payload',equals:true,action:{kind:'none'},delayMs:0}}),{revision:state.revision});
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});
   await page.waitForTimeout(200);

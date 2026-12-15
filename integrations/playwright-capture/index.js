@@ -107,7 +107,7 @@ export async function captureFaultlineCase({page,oracle,js='',provenance={},diag
     }
 
     return {
-      url:location.href,
+      url:(()=>{try{const url=new URL(location.href);url.username='';url.password='';url.search='';url.hash='';return url.href;}catch{return '';}})(),
       title:document.title,
       html:portableBody?.innerHTML??'',
       css:css.join('\n'),

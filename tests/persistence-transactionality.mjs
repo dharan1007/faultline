@@ -19,7 +19,7 @@ try{
     Storage.prototype.setItem=function(){throw new DOMException('quota exceeded','QuotaExceededError')};
     let error=null;
     try{
-      window.faultline.applySource({expectedRevision:before.revision,targetAxis:'html',source:'<main id="durable">must persist</main>'});
+      window.faultline.applySource({trustedSource:true,expectedRevision:before.revision,targetAxis:'html',source:'<main id="durable">must persist</main>'});
     }catch(e){
       error=String(e?.message||e);
     }finally{

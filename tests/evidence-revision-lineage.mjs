@@ -31,19 +31,20 @@ try{
     const pending=runTool.execute({expectedRevision:testedRevision,requestId:'lineage-run'});
     await new Promise(r=>setTimeout(r,60));
     const current=window.faultline.inspect();
-    window.faultline.applySource({
+    window.faultline.applySource({trustedSource:true,
       expectedRevision:current.revision,
       targetAxis:'css',
       source:`${current.case.css}\n/* concurrent edit */`
     });
-    await pending;
+    const outcome=await pending.then(()=>null,error=>error.message);
     const after=window.faultline.inspect();
     const entry=window.faultline.history().filter(e=>e.kind==='run').at(-1);
-    return {entry,canonicalRevision:after.revision};
+    return {entry,outcome,canonicalRevision:after.revision};
   },prepared.revision);
 
   assert.notEqual(runResult.canonicalRevision,prepared.revision,'test must advance canonical state while run is in flight');
-  assert.equal(runResult.entry.revision,prepared.revision,'run evidence must stay attributed to the revision actually executed');
+  assert.match(runResult.outcome,/STALE_REVISION/,'a stale run must reject');
+  assert.equal(runResult.entry,undefined,'a stale run must not record evidence');
 
   await page.evaluate(()=>document.getElementById('reset').click());
   const probeSetup=await page.evaluate(()=>{
@@ -53,7 +54,7 @@ try{
       oracle:{...current.case.oracle,delayMs:500}
     });
     const after=window.faultline.inspect();
-    return {revision:prepared.revision,unitId:after.unitCounts.html?document.querySelector('.unit')?.dataset.unitId:null};
+    return {revision:prepared.revision,unitId:[...document.querySelectorAll('.unit')].find(unit=>unit.textContent.includes('Irrelevant debug noise'))?.dataset.unitId};
   });
   assert.ok(probeSetup.unitId,'probe race test requires a semantic unit');
 
@@ -62,19 +63,20 @@ try{
     const pending=probeTool.execute({expectedRevision:setup.revision,requestId:'lineage-probe',targetAxis:'html',unitId:setup.unitId});
     await new Promise(r=>setTimeout(r,60));
     const current=window.faultline.inspect();
-    window.faultline.applySource({
+    window.faultline.applySource({trustedSource:true,
       expectedRevision:current.revision,
       targetAxis:'css',
       source:`${current.case.css}\n/* concurrent probe edit */`
     });
-    await pending;
+    const outcome=await pending.then(()=>null,error=>error.message);
     const after=window.faultline.inspect();
     const entry=window.faultline.history().filter(e=>e.kind==='probe').at(-1);
-    return {entry,canonicalRevision:after.revision};
+    return {entry,outcome,canonicalRevision:after.revision};
   },probeSetup);
 
   assert.notEqual(probeResult.canonicalRevision,probeSetup.revision,'test must advance canonical state while probe is in flight');
-  assert.equal(probeResult.entry.revision,probeSetup.revision,'probe evidence must stay attributed to the revision actually executed');
+  assert.match(probeResult.outcome,/STALE_REVISION/,'a stale probe must reject');
+  assert.equal(probeResult.entry,undefined,'a stale probe must not record evidence');
   console.log('Evidence lineage PASS: concurrent canonical edits cannot relabel run/probe evidence to a revision that was never executed.');
 } finally {
   if(browser)await browser.close();

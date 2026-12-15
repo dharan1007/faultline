@@ -20,8 +20,8 @@ try{
 
   assert.equal(await page.evaluate(()=>typeof window.faultline.revisions),'function','browser API must expose recoverable revision discovery');
 
-  await page.evaluate(()=>window.faultline.applySource({expectedRevision:'r1',targetAxis:'html',source:'<main id="r2">two</main>'}));
-  await page.evaluate(()=>window.faultline.applySource({expectedRevision:'r2',targetAxis:'css',source:'#r2{display:block}'}));
+  await page.evaluate(()=>window.faultline.applySource({trustedSource:true,expectedRevision:'r1',targetAxis:'html',source:'<main id="r2">two</main>'}));
+  await page.evaluate(()=>window.faultline.applySource({trustedSource:true,expectedRevision:'r2',targetAxis:'css',source:'#r2{display:block}'}));
 
   const discovered=await page.evaluate(()=>window.faultline.revisions());
   assert.equal(discovered.currentRevision,'r3');

@@ -116,12 +116,10 @@ test('ddminReduce reduces structural units coarse-to-fine and closes direct pins
   assert.ok(observed.every(ids=>ids.includes('root')&&ids.includes('required')&&ids.includes('leaf')),'a direct leaf pin must protect its complete ancestor chain in every trial');
 });
 
-test('ddminReduce rejects when the trial budget cannot complete the search', async () => {
-  const units = ['required','noise-a','noise-b'];
-  await assert.rejects(
-    ddminReduce(units, async kept => kept.includes('required') ? 'FAIL' : 'PASS', { maxTrials:1 }),
-    /TRIAL_BUDGET_EXHAUSTED/
-  );
+test('ddminReduce reports an incomplete search when its budget is exhausted',async()=>{
+  const units=['required','noise-a','noise-b'];
+  const result=await ddminReduce(units,async kept=>kept.includes('required')?'FAIL':'PASS',{maxTrials:1});
+  assert.equal(result.minimality,'BUDGET_EXHAUSTED');assert.equal(result.trialCount,1);assert.deepEqual(result.items,units);
 });
 
 test('revision store rejects stale mutations and can restore snapshots', () => {

@@ -55,6 +55,8 @@ try{
 
   const before=await page.evaluate(()=>window.faultline.inspect());
   const imported=await page.evaluate(async({capture,revision})=>{
+    // The browser user must explicitly authorize the exact capture before the agent imports it.
+    window.faultline.trustCapture({expectedRevision:revision,capture,acknowledge:true});
     const tool=window.__webmcpTools.find(item=>item.name==='faultline_import_capture');
     return JSON.parse(await tool.execute({expectedRevision:revision,capture},{signal:new AbortController().signal}));
   },{capture,revision:before.revision});
@@ -63,14 +65,14 @@ try{
   assert.notEqual(imported.revision,before.revision);
 
   const state=await page.evaluate(()=>window.faultline.inspect());
-  assert.equal(state.captureProvenance.provenance.testTitle,'save remains disabled');
+  assert.deepEqual(state.captureProvenance.provenance,{adapter:'@faultline/playwright-capture'});
 
   const exported=await page.evaluate(async()=>{
     const tool=window.__webmcpTools.find(item=>item.name==='faultline_export');
     return JSON.parse(await tool.execute({},{}));
   });
   assert.equal(exported.schema,'faultline.export.v1');
-  assert.equal(exported.captureProvenance.provenance.testTitle,'save remains disabled');
+  assert.deepEqual(exported.captureProvenance.provenance,{adapter:'@faultline/playwright-capture'});
   assert.equal(exported.case.html,capture.source.html);
   assert.match(exported.standaloneHtml,/<!doctype html>/i);
   assert.equal(exported.html,exported.standaloneHtml,'legacy standalone HTML field must remain compatible');

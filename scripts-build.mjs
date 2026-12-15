@@ -14,7 +14,6 @@ const productionFiles=[
   'vendor/acorn.js'
 ];
 const SHA=/^[0-9a-f]{40}$/i;
-const DEFAULT_PAYMENT='https://rzp.io/rzp/NYIbiiT';
 
 function hash(bytes){return createHash('sha256').update(bytes).digest('hex');}
 function validSha(value){const text=String(value||'').trim();return SHA.test(text)?text.toLowerCase():null;}
@@ -22,9 +21,11 @@ function validHttps(value){try{return new URL(String(value||'')).protocol==='htt
 function sourceIdentity(){
   const vercelSha=validSha(process.env.VERCEL_GIT_COMMIT_SHA);
   if(process.env.VERCEL==='1'&&vercelSha){
-    const owner=String(process.env.VERCEL_GIT_REPO_OWNER||'').trim();
-    const slug=String(process.env.VERCEL_GIT_REPO_SLUG||'').trim();
-    return Object.freeze({sha:vercelSha,provenance:'source-bound',authority:'vercel-git',repository:owner&&slug?`${owner}/${slug}`:null,ref:String(process.env.VERCEL_GIT_COMMIT_REF||'').trim()||null});
+    const owner=String(process.env.VERCEL_GIT_REPO_OWNER||'').trim(),slug=String(process.env.VERCEL_GIT_REPO_SLUG||'').trim();
+    let head=null,clean=false;
+    try{head=validSha(execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim());
+      clean=execFileSync('git',['status','--porcelain=v1','--untracked-files=all'],{encoding:'utf8'}).trim()==='';}catch{}
+    return Object.freeze({sha:vercelSha,provenance:head===vercelSha&&clean?'source-bound':'unverified',authority:'vercel-git',repository:owner&&slug?owner+'/'+slug:null,ref:String(process.env.VERCEL_GIT_COMMIT_REF||'').trim()||null,verification:{headSha:head,headMatches:head===vercelSha,clean}});
   }
   const githubSha=validSha(process.env.GITHUB_SHA);
   if(githubSha){
@@ -57,14 +58,13 @@ for(const file of productionFiles){
   copyFileSync(file,`public/${file}`);
   integrity.assets[`/${file}`]={sha256:hash(bytes),bytes:bytes.length};
 }
-const configuredPayment=String(process.env.FAULTLINE_PAYMENT_LINK||DEFAULT_PAYMENT).trim();
-const commercialConfig={schemaVersion:1,provider:String(process.env.FAULTLINE_PAYMENT_PROVIDER||'Razorpay').trim()||'Razorpay',paymentUrl:validHttps(configuredPayment)?configuredPayment:null,intakeUrl:'https://tally.so/r/WOL5eP'};
+const commercialConfig={schemaVersion:1,paymentUrl:null,intakeUrl:'https://tally.so/r/WOL5eP',paymentAfterAcceptance:true};
 const commercialBytes=Buffer.from(`${JSON.stringify(commercialConfig,null,2)}\n`);
 writeFileSync('public/commercial-config.json',commercialBytes);
 integrity.assets['/commercial-config.json']={sha256:hash(commercialBytes),bytes:commercialBytes.length};
 
 const integrityBytes=Buffer.from(`${JSON.stringify(integrity,null,2)}\n`);
 writeFileSync('public/integrity.json',integrityBytes);
-const release={schemaVersion:1,service:'faultline-webmcp',version:'0.9.0',source,evidence:{integrity:{path:'/integrity.json',sha256:hash(integrityBytes),bytes:integrityBytes.length}},runtime:{executionBoundary:'browser-iframe-local-first',arbitraryThirdPartyHostedExecution:false},commercial:{servicesPath:'/services.html',checkoutConfigured:Boolean(commercialConfig.paymentUrl)}};
+const release={schemaVersion:1,service:'faultline-webmcp',version:'0.9.0',source,evidence:{integrity:{path:'/integrity.json',sha256:hash(integrityBytes),bytes:integrityBytes.length}},runtime:{executionBoundary:'browser-iframe-local-first',arbitraryThirdPartyHostedExecution:false},commercial:{servicesPath:'/services.html',checkoutConfigured:false}};
 writeFileSync('public/release.json',`${JSON.stringify(release,null,2)}\n`);
 console.log(`static production tree verified and staged in public/ (${Object.keys(integrity.assets).length} runtime assets, ${source.provenance}/${source.authority})`);

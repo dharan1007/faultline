@@ -29,8 +29,8 @@ test('valid capture normalizes exactly to canonical case plus bounded provenance
   const normalized=normalizeCaptureArtifact(validCapture);
   assert.deepEqual(normalized.case,{html:validCapture.source.html,css:validCapture.source.css,js:validCapture.source.js,oracle:validOracle});
   assert.equal(normalized.provenance.schema,'faultline.capture.v1');
-  assert.equal(normalized.provenance.sourceUrl,validCapture.source.url);
-  assert.equal(normalized.provenance.provenance.testTitle,validCapture.provenance.testTitle);
+  assert.equal(normalized.provenance.sourceUrl,null);
+  assert.deepEqual(normalized.provenance.provenance,{adapter:'@faultline/playwright-capture'});
   assert.equal(normalized.provenance.diagnosticsSummary.externalDependencies,0);
 });
 

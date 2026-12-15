@@ -15,8 +15,8 @@ try{
 
   let state=await page.evaluate(()=>window.faultline.inspect());
   const html='<a id="docs" href="https://example.invalid/docs">Docs</a><button id="work">Work</button><p id="status">before</p>';
-  state=await page.evaluate(({revision,html})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:html}),{revision:state.revision,html});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#work').addEventListener('click',()=>{document.querySelector('#status').textContent='after'})"}),{revision:state.revision});
+  state=await page.evaluate(({revision,html})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:html}),{revision:state.revision,html});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#work').addEventListener('click',()=>{document.querySelector('#status').textContent='after'})"}),{revision:state.revision});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'dom_property',selector:'#status',property:'textContent',equals:'after',action:{kind:'click',selector:'#work'},delayMs:0}}),{revision:state.revision});
 
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});

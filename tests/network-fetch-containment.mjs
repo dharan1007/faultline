@@ -21,7 +21,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<main id="payload">contained</main>',
       css:'',
       js:`fetch('http://127.0.0.1:${sinkPort}/fetch-escape').catch(()=>{});document.querySelector('#payload').dataset.afterFetch='yes'`,

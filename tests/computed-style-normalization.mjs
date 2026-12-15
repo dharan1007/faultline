@@ -19,8 +19,8 @@ try{
   await page.waitForFunction(()=>window.faultline && window.__webmcpTools?.some(tool=>tool.name==='faultline_run'));
 
   const initial=await page.evaluate(()=>window.faultline.inspect());
-  const htmlEdit=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<div id="target">target</div>'}),{revision:initial.revision});
-  const cssEdit=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'css',source:'#target{opacity:0}'}),{revision:htmlEdit.revision});
+  const htmlEdit=await page.evaluate(({revision})=>window.faultline.loadCase({expectedRevision:revision,trustedSource:true,case:{html:'<div id="target">target</div>',css:'',js:'',oracle:{kind:'dom_exists',selector:'#target',equals:true,action:{kind:'none'}}}}),{revision:initial.revision});
+  const cssEdit=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'css',source:'#target{opacity:0}'}),{revision:htmlEdit.revision});
   const oracleState=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'computed_style',selector:'#target',property:'opacity',equals:0,action:{kind:'none'},delayMs:0}}),{revision:cssEdit.revision});
 
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:oracleState.revision});

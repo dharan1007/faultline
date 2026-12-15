@@ -14,9 +14,9 @@ try{
   await page.waitForFunction(()=>window.faultline);
 
   let state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<main id="app"></main>'}),{revision:state.revision});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'css',source:''}),{revision:state.revision});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"setTimeout(()=>{throw new Error('EXPECTED_FAULT')},0); setTimeout(()=>{throw new Error('LATER_NOISE')},10);"}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:'<main id="app"></main>'}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'css',source:''}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"setTimeout(()=>{throw new Error('EXPECTED_FAULT')},0); setTimeout(()=>{throw new Error('LATER_NOISE')},10);"}),{revision:state.revision});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'runtime_error',equals:'EXPECTED_FAULT',action:{kind:'none'},delayMs:40}}),{revision:state.revision});
 
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});

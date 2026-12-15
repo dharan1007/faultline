@@ -25,7 +25,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<script src="http://127.0.0.1:${sinkPort}/dependency.js"></script><main id="payload">contained</main>`,
       css:'',
       js:`document.querySelector('#payload').dataset.dependency=String(Boolean(window.externalDependencyLoaded))`,

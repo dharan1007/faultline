@@ -27,7 +27,7 @@ try{
       for(let i=0;i<20;i++){
         const before=window.faultline.inspect();
         const source=`<main id="large-${i}">${String(i).padStart(2,'0')}${'x'.repeat(7000)}</main>`;
-        window.faultline.applySource({expectedRevision:before.revision,targetAxis:'html',source});
+        window.faultline.applySource({trustedSource:true,expectedRevision:before.revision,targetAxis:'html',source});
       }
     }catch(e){
       error=String(e?.message||e);

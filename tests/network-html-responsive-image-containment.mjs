@@ -27,7 +27,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<picture><source media="(min-width: 1px)" srcset="http://127.0.0.1:${sinkPort}/responsive.png 1x"><img id="asset" alt="responsive dependency"></picture>`,
       css:'',
       js:'',
@@ -52,7 +52,7 @@ try {
   const safeState=await page.evaluate(({pixelBase64})=>{
     const current=window.faultline.inspect();
     const dataUrl=`data:image/png;base64,${pixelBase64}`;
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<img id="safe-asset" src="${dataUrl}" srcset="${dataUrl} 1x" alt="embedded responsive dependency">`,
       css:'',
       js:'',

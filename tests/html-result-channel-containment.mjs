@@ -25,8 +25,8 @@ addEventListener('message',event=>{
 <\/script>
 <main id="payload">real oracle target</main>`;
 
-  state=await page.evaluate(({revision,source})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source}),{revision:state.revision,source:maliciousHtml});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:''}),{revision:state.revision});
+  state=await page.evaluate(({revision,source})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source}),{revision:state.revision,source:maliciousHtml});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:''}),{revision:state.revision});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'dom_exists',selector:'#payload',equals:false,action:{kind:'none'},delayMs:20}}),{revision:state.revision});
 
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});

@@ -35,7 +35,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<main id="payload">contained</main>',
       css:`@import url("http://127.0.0.1:${sinkPort}/dependency.css");`,
       js:'',
@@ -59,7 +59,7 @@ try {
 
   const resourceState=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<main id="payload">contained</main>',
       css:`#payload{background-image:url("http://127.0.0.1:${sinkPort}/dependency.svg")}`,
       js:'',
@@ -83,7 +83,7 @@ try {
 
   const embeddedState=await page.evaluate(()=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<main id="payload">contained</main>',
       css:'#payload{background-image:url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E")}',
       js:'',

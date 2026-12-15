@@ -35,7 +35,7 @@ try{
   assert.equal(afterExport.revision,before.revision,'exporting case JSON must not mutate canonical revision');
   assert.deepEqual(afterExport.case,before.case,'exporting case JSON must not mutate canonical case state');
 
-  const edited=await page.evaluate(()=>window.faultline.applySource({targetAxis:'html',source:'<main id="changed">changed</main>'}));
+  const edited=await page.evaluate(()=>window.faultline.applySource({trustedSource:true,targetAxis:'html',source:'<main id="changed">changed</main>'}));
   assert.notEqual(edited.case.html,before.case.html,'fixture must diverge before roundtrip restore');
 
   await page.locator('#case-import > summary').click();

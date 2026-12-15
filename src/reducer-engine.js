@@ -93,10 +93,14 @@ function skipCssString(source,i,end){
   return end;
 }
 function findCssClose(source,open,end){
-  let depth=1;
+  let depth=1,round=0,square=0;
   for(let i=open+1;i<end;i++){
     if(source.startsWith('/*',i)){i=skipCssComment(source,i,end)-1;continue;}
     if(source[i]==='"'||source[i]==="'"){i=skipCssString(source,i,end)-1;continue;}
+    if(source[i]==='\\'){i++;continue;}
+    if(source[i]==='('){round++;continue;}if(source[i]===')'){round=Math.max(0,round-1);continue;}
+    if(source[i]==='['){square++;continue;}if(source[i]===']'){square=Math.max(0,square-1);continue;}
+    if(round||square)continue;
     if(source[i]==='{')depth++;
     else if(source[i]==='}'&&--depth===0)return i;
   }
@@ -115,11 +119,15 @@ function declarationRecord(source,start,end,parent){
   return {start:s,end:e,kind:'declaration',parent};
 }
 function scanCssBody(source,start,end,parent,records){
-  let segmentStart=start;
+  let segmentStart=start,round=0,square=0;
   for(let i=start;i<end;){
     if(source.startsWith('/*',i)){i=skipCssComment(source,i,end);continue;}
     const ch=source[i];
     if(ch==='"'||ch==="'"){i=skipCssString(source,i,end);continue;}
+    if(ch==='\\'){i+=2;continue;}
+    if(ch==='('){round++;i++;continue;}if(ch===')'){round=Math.max(0,round-1);i++;continue;}
+    if(ch==='['){square++;i++;continue;}if(ch===']'){square=Math.max(0,square-1);i++;continue;}
+    if(round||square){i++;continue;}
     if(ch===';'){
       const declaration=declarationRecord(source,segmentStart,i+1,parent);
       if(declaration)records.push(declaration);
@@ -128,6 +136,8 @@ function scanCssBody(source,start,end,parent,records){
     if(ch==='{'){
       const close=findCssClose(source,i,end);
       if(close<0)return;
+      // A custom property can contain a balanced block as its value.
+      if(/^\s*--[^:;{}]+:/.test(source.slice(segmentStart,i))){i=close+1;continue;}
       const ruleStart=trimmedStart(source,segmentStart,i);
       if(ruleStart<i){
         const nested={start:ruleStart,end:close+1,kind:'rule',parent};
@@ -142,27 +152,8 @@ function scanCssBody(source,start,end,parent,records){
   if(declaration)records.push(declaration);
 }
 function cssUnits(source){
-  const records=[];
-  let segmentStart=0;
-  for(let i=0;i<source.length;){
-    if(source.startsWith('/*',i)){i=skipCssComment(source,i,source.length);continue;}
-    const ch=source[i];
-    if(ch==='"'||ch==="'"){i=skipCssString(source,i,source.length);continue;}
-    if(ch===';'){segmentStart=i+1;i++;continue;}
-    if(ch==='{'){
-      const close=findCssClose(source,i,source.length);
-      if(close<0)break;
-      const ruleStart=trimmedStart(source,segmentStart,i);
-      if(ruleStart<i){
-        const rule={start:ruleStart,end:close+1,kind:'rule',parent:null};
-        records.push(rule);
-        scanCssBody(source,i+1,close,rule,records);
-      }
-      segmentStart=close+1;i=close+1;continue;
-    }
-    i++;
-  }
-  return finishUnits('css',source,records);
+  const records=[];scanCssBody(source,0,source.length,null,records);
+  return finishUnits('css',source,records.filter(record=>record.kind!=='declaration'||record.parent));
 }
 
 const JAVASCRIPT_UNIT_CONTAINERS=new Set(['Program','BlockStatement','StaticBlock','ClassBody']);
@@ -206,8 +197,10 @@ function legacyJsUnits(source){
   return units.sort((a,b)=>a.start-b.start||a.end-b.end);
 }
 function jsUnits(source){
-  try{return parserBackedJsUnits(source);}
-  catch{return legacyJsUnits(source);}
+  try{return parserBackedJsUnits(source);}catch{return [];}
+}
+export function assertSemanticSource(axis,source){
+  if(axis==='js'){try{parseJavaScriptProgram(source);}catch{throw new Error('JAVASCRIPT_PARSE_ERROR');}}
 }
 
 function trimSnapshots(snapshots,currentRevision) {
@@ -246,113 +239,71 @@ export function removeUnits(source,units) {
   return out;
 }
 
-function hasStructuralHierarchy(items){
-  return items.length>0&&items.every(item=>item&&typeof item==='object'&&typeof item.id==='string'&&Number.isInteger(item.depth))&&items.some(item=>item.parentId!==null||item.depth>0);
-}
-
-async function hierarchicalDdminReduce(items,evaluate,{protectedItems,maxTrials}){
-  const byId=new Map(items.map(item=>[item.id,item]));
-  const protectedSet=new Set(protectedItems);
-  for(const item of protectedItems){
-    let cursor=item?.parentId?byId.get(item.parentId):null;
-    while(cursor){
-      protectedSet.add(cursor);
-      cursor=cursor.parentId?byId.get(cursor.parentId):null;
+// Deletions remove a unit and its descendants. Protected descendants protect their ancestors.
+export async function ddminReduce(items,evaluate,{protectedItems=[],maxTrials=100}={}) {
+  if(!Number.isInteger(maxTrials)||maxTrials<1)throw new Error('INVALID_MAX_TRIALS');
+  const byId=new Map(items.filter(item=>typeof item?.id==='string').map(item=>[item.id,item]));
+  const directProtected=new Set(protectedItems),protectedSet=new Set(protectedItems);
+  const children=new Map();
+  for(const item of items){
+    if(!item?.parentId)continue;
+    if(!byId.has(item.parentId))throw new Error('INVALID_UNIT_HIERARCHY');
+    const siblings=children.get(item.parentId)||[];siblings.push(item);children.set(item.parentId,siblings);
+  }
+  for(const item of items){
+    const seen=new Set();let cursor=item;
+    while(cursor?.parentId){
+      if(seen.has(cursor))throw new Error('INVALID_UNIT_HIERARCHY');
+      seen.add(cursor);cursor=byId.get(cursor.parentId);
+      if(protectedSet.has(item))protectedSet.add(cursor);
     }
   }
-
-  let active=new Set(items);
+  // A pinned unit retains its complete source, including nested units.
+  const protectedDescendants=[...directProtected],visitedDescendants=new Set();
+  while(protectedDescendants.length){const item=protectedDescendants.pop();
+    if(visitedDescendants.has(item))continue;visitedDescendants.add(item);
+    for(const child of children.get(item?.id)||[]){protectedSet.add(child);protectedDescendants.push(child);}}
+  const erase=(active,roots)=>{
+    const next=new Set(active),pending=[...roots];
+    while(pending.length){const item=pending.pop();if(!next.delete(item))continue;
+      if(item?.id)pending.push(...(children.get(item.id)||[]));}
+    return next;
+  };
+  let active=new Set(items),count=0;
   const trials=[];
-  let count=0;
-  const run=async candidateActive=>{
-    if(count>=maxTrials)throw new Error('TRIAL_BUDGET_EXHAUSTED');
-    count++;
-    const kept=items.filter(item=>candidateActive.has(item));
-    const status=await evaluate(kept);
-    trials.push({keptCount:kept.length,status});
-    return status;
+  const run=async (next,phase,roots=[])=>{
+    if(count>=maxTrials)return null;
+    count++;const status=await evaluate(items.filter(item=>next.has(item)),{phase,parentItems:items.filter(item=>active.has(item)),removedRoots:roots.map(item=>item?.id??String(items.indexOf(item)))});
+    trials.push({keptCount:next.size,status,phase});return status;
   };
-  if((await run(active))!=='FAIL')throw new Error('BASELINE_NOT_FAILING');
-
-  const descendantsById=new Map();
-  const descendantsOf=root=>{
-    if(descendantsById.has(root.id))return descendantsById.get(root.id);
-    const descendants=[];
-    for(const candidate of items){
-      let cursor=candidate.parentId?byId.get(candidate.parentId):null;
-      while(cursor){
-        if(cursor.id===root.id){descendants.push(candidate);break;}
-        cursor=cursor.parentId?byId.get(cursor.parentId):null;
-      }
+  if(await run(active,'baseline')!=='FAIL')throw new Error('BASELINE_NOT_FAILING');
+  let granularity=2;
+  while(true){
+    const removable=items.filter(item=>active.has(item)&&!protectedSet.has(item));
+    if(!removable.length)break;
+    const size=Math.ceil(removable.length/granularity);let changed=false;
+    for(let i=0;i<removable.length;i+=size){
+      const next=erase(active,removable.slice(i,i+size));
+      const status=await run(next,'search',removable.slice(i,i+size));
+      if(status===null)return {items:items.filter(item=>active.has(item)),trials,trialCount:count,minimality:'BUDGET_EXHAUSTED'};
+      if(status==='FAIL'){active=next;changed=true;break;}
     }
-    descendantsById.set(root.id,descendants);
-    return descendants;
-  };
-
-  const maxDepth=items.reduce((max,item)=>Math.max(max,item.depth||0),0);
-  for(let depth=0;depth<=maxDepth;depth++){
-    let frontier=items.filter(item=>active.has(item)&&(item.depth||0)===depth&&!protectedSet.has(item));
-    if(!frontier.length)continue;
-    let n=2;
-    while(frontier.length){
-      const size=Math.ceil(frontier.length/n);
-      let changed=false;
-      for(let i=0;i<frontier.length;i+=size){
-        const chunk=frontier.slice(i,i+size);
-        const candidateActive=new Set(active);
-        for(const root of chunk){
-          candidateActive.delete(root);
-          for(const descendant of descendantsOf(root))candidateActive.delete(descendant);
-        }
-        if((await run(candidateActive))==='FAIL'){
-          active=candidateActive;
-          frontier=frontier.filter(item=>!chunk.includes(item)&&active.has(item));
-          n=Math.max(2,n-1);
-          changed=true;
-          break;
-        }
-      }
-      if(changed)continue;
-      if(n>=frontier.length)break;
-      n=Math.min(frontier.length,n*2);
-    }
+    if(changed){granularity=2;continue;}
+    if(granularity>=removable.length)break;
+    granularity=Math.min(removable.length,granularity*2);
   }
-  return {items:items.filter(item=>active.has(item)),trials,trialCount:count};
-}
-
-export async function ddminReduce(items, evaluate, { protectedItems=[], maxTrials=100 }={}) {
-  if(hasStructuralHierarchy(items))return hierarchicalDdminReduce(items,evaluate,{protectedItems,maxTrials});
-
-  const protectedSet = new Set(protectedItems);
-  const protectedOrdered = items.filter(x=>protectedSet.has(x));
-  let removable = items.filter(x=>!protectedSet.has(x));
-  let trials = [];
-  let count = 0;
-  const run = async candidateRemovable => {
-    if (count >= maxTrials) throw new Error('TRIAL_BUDGET_EXHAUSTED');
-    count++;
-    const kept = items.filter(x=>protectedSet.has(x) || candidateRemovable.includes(x));
-    const status = await evaluate(kept);
-    trials.push({ keptCount:kept.length, status });
-    return status;
-  };
-  if ((await run(removable)) !== 'FAIL') throw new Error('BASELINE_NOT_FAILING');
-  let n = 2;
-  while (removable.length >= 1) {
-    if (!removable.length) break;
-    const size = Math.ceil(removable.length/n);
-    let changed = false;
-    for (let i=0;i<removable.length;i+=size) {
-      const chunk = removable.slice(i,i+size);
-      const candidate = removable.filter(x=>!chunk.includes(x));
-      if ((await run(candidate)) === 'FAIL') { removable=candidate; n=Math.max(2,n-1); changed=true; break; }
+  // Recheck every admissible atomic deletion against the current candidate.
+  // Restart after each acceptance because predicates need not be monotonic.
+  while(true){
+    let changed=false,unresolved=false;
+    for(const item of items.filter(item=>active.has(item)&&!protectedSet.has(item))){
+      const next=erase(active,[item]);const status=await run(next,'terminal',[item]);
+      if(status===null)return {items:items.filter(item=>active.has(item)),trials,trialCount:count,minimality:'BUDGET_EXHAUSTED'};
+      if(status==='FAIL'){active=next;changed=true;break;}
+      if(status!=='PASS')unresolved=true;
     }
-    if (changed) continue;
-    if (n >= removable.length) break;
-    n = Math.min(removable.length,n*2);
+    if(!changed)return {items:items.filter(item=>active.has(item)),trials,trialCount:count,minimality:unresolved?'VERIFICATION_INCOMPLETE':'TERMINAL_1_MINIMAL'};
   }
-  const keptSet = new Set([...protectedOrdered,...removable]);
-  return { items:items.filter(x=>keptSet.has(x)), trials, trialCount:count };
 }
 
 function normalizePersistedState(persistedState) {

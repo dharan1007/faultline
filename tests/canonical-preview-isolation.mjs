@@ -26,7 +26,7 @@ try{
     js:'document.querySelector("#keep").dataset.ready="yes";',
     oracle:{kind:'dom_exists',selector:'#keep',equals:true,action:{kind:'none',selector:''},delayMs:0}
   };
-  const loaded=await page.evaluate(({revision,nextCase})=>window.faultline.loadCase({expectedRevision:revision,case:nextCase}),{revision:initial.revision,nextCase});
+  const loaded=await page.evaluate(({revision,nextCase})=>window.faultline.loadCase({trustedSource:true,expectedRevision:revision,case:nextCase}),{revision:initial.revision,nextCase});
   await preview.locator('#noise').waitFor({state:'attached'});
   assert.equal(await preview.locator('#noise').textContent(),'Transient candidate noise','visible preview must refresh immediately after complete case load');
   assert.deepEqual(loaded.case,nextCase,'canonical case must load before preview verification');

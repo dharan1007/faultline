@@ -1,35 +1,18 @@
 # FAULTLINE
 
-**Turn a real browser failure into a smaller, independently verified reproducer without changing what is failing.**
+**Reduce reviewed browser source while checking a configured failure predicate.**
 
-FAULTLINE is a local-first causal browser debugging workbench. It captures an already-authorized Playwright page into a bounded `faultline.capture.v1` artifact, independently reproduces the failure, removes candidate HTML/CSS/JavaScript units under a deterministic oracle, and commits a reduction only while the same failure remains `FAIL`.
+FAULTLINE is a local browser failure reduction workbench. It imports selected Playwright snapshots, runs a configured action and oracle, and tests source deletions. Matching observations provide bounded evidence and do not establish a unique root cause.
 
 [Live workbench](https://faultline-webmcp.vercel.app) · [Production contract](docs/PRODUCTION.md) · [Security](docs/SECURITY.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+## Execution and evidence
 
-## What FAULTLINE proves
+Review source before authorizing execution. Browser-only mode cannot prevent every navigation or network effect. Untrusted source is unsupported. The browser API requires explicit session trust, and CLI analysis requires the --trust-source flag.
 
-```text
-caller-owned application / dev server
-              ↓
-      caller-owned Playwright page
-              ↓
-       faultline.capture.v1
-              ↓
-independent baseline execution == FAIL
-              ↓
- semantic units + bounded causal trials
-              ↓
-keep a removal only if oracle still == FAIL
-              ↓
-re-verify the final candidate == FAIL
-              ↓
-source-minimal CI report
-        + optional full reproducer bundle
-```
+Reduction checks the configured predicate and compatible observations. A terminal claim applies to the selected axis and admissible atomic deletions under the observed conditions. Budget exhaustion and unresolved trials leave minimality incomplete. Autopilot visits axes sequentially and does not certify a joint minimum.
 
-A `PASS` baseline is not imported as a failure. An unsafe or unsupported experiment is `UNRESOLVED`, not silently reclassified as success. FAULTLINE does not claim a globally shortest program; the production claim is bounded 1-minimality relative to the semantic candidate frontier and trial budget actually tested.
+An HTML export is a source page. The verified evidence JSON can be checked with the matching local CLI using faultline verify <file> --trust-source. Its digest checks consistency and does not authenticate an issuer.
 
 ## Supported ways to use it
 
@@ -62,7 +45,7 @@ node bin/faultline.mjs inspect failure.faultline.json
 Reproduce and reduce the failure through the canonical browser runtime:
 
 ```bash
-node bin/faultline.mjs analyze failure.faultline.json \
+node bin/faultline.mjs analyze --trust-source failure.faultline.json \
   --browser chromium \
   --axes html,css,js \
   --max-trials 80 \
@@ -72,7 +55,7 @@ node bin/faultline.mjs analyze failure.faultline.json \
 The default CI report is source-minimal. It contains hashes, byte counts, capture provenance, reduction statistics, final failure evidence and containment evidence. Full captured/reduced source is written only when you explicitly request it:
 
 ```bash
-node bin/faultline.mjs analyze failure.faultline.json \
+node bin/faultline.mjs analyze --trust-source failure.faultline.json \
   --out faultline-report.json \
   --bundle faultline-reproducer.json
 ```
@@ -146,17 +129,15 @@ UNRESOLVED
 
 ## Reduction model
 
-The canonical reducer extracts semantic units for HTML/CSS/JavaScript, protects pinned units and required ancestors, verifies the baseline, and performs bounded delta-debugging trials. JavaScript uses pinned Acorn parsing when the source is parseable and a conservative fallback when it is intentionally syntactically invalid.
+The canonical reducer extracts semantic units for HTML/CSS/JavaScript, protects pinned units and required ancestors, verifies the baseline, and performs bounded delta-debugging trials. JavaScript uses pinned Acorn parsing. Invalid JavaScript cannot be reduced or certified.
 
 Reduction is one source axis at a time. A candidate is committed only after the oracle still returns `FAIL`. Final export preserves revision-bound provenance and bounded experiment history.
 
 ## Security boundary
 
-Candidate source executes inside a sandboxed iframe without `allow-same-origin`, under a restrictive CSP. The regression suite covers network/navigation/resource containment across fetch, XHR, WebSocket, EventSource, beacon, workers, script/style/image/media/frame/object resources, CSS imports and related paths. It also covers stale revision guards, result forgery, cancellation cleanup, persistence recovery, CSP evidence and export isolation.
+The browser uses an opaque origin iframe and restrictive policies as defense in depth. Arbitrary JavaScript can navigate its own frame. Review source before granting session trust. The CLI intercepts HTTP requests and WebSockets through Playwright, but this does not establish operating system egress isolation. Use an independently controlled environment for sensitive work. Browser-only execution of untrusted source is unsupported.
 
-This is a **browser isolation boundary, not a VM/process boundary**. The supported industrial model is customer-owned application code executed on the customer's own browser or CI runner. Do not expose the current runtime as a shared multi-tenant hostile-code execution service. That requires an additional process/VM isolation layer, workload identity, quotas, network/filesystem namespaces and tenant scheduling.
-
-Read [`docs/SECURITY.md`](docs/SECURITY.md) and [`docs/PRODUCTION.md`](docs/PRODUCTION.md) before using FAULTLINE as a security boundary.
+Read [the security boundary](docs/SECURITY.md) and [production contract](docs/PRODUCTION.md).
 
 ## WebMCP and Browser API
 

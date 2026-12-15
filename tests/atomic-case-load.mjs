@@ -27,19 +27,19 @@ try{
     js:"document.querySelector('#go').dataset.clicked='yes';",
     oracle:{kind:'dom_exists',selector:'#go',equals:true,action:{kind:'none',selector:''},delayMs:0}
   };
-  const loaded=await page.evaluate(async ({revision,nextCase})=>window.faultline.loadCase({expectedRevision:revision,case:nextCase}),{revision:before.revision,nextCase});
+  const loaded=await page.evaluate(async ({revision,nextCase})=>window.faultline.loadCase({trustedSource:true,expectedRevision:revision,case:nextCase}),{revision:before.revision,nextCase});
   assert.equal(loaded.revision,'r2','loading a complete case must advance canonical state exactly once');
   assert.deepEqual(loaded.case,nextCase,'all case axes and the oracle must commit atomically');
 
   const stale=await page.evaluate(async ({revision,nextCase})=>{
-    try{await window.faultline.loadCase({expectedRevision:revision,case:nextCase});return null}catch(e){return String(e?.message||e)}
+    try{await window.faultline.loadCase({trustedSource:true,expectedRevision:revision,case:nextCase});return null}catch(e){return String(e?.message||e)}
   },{revision:before.revision,nextCase});
   assert.match(stale,/^STALE_REVISION/,'atomic case load must preserve optimistic concurrency');
 
   const invalid={...nextCase,oracle:{kind:'unknown',action:{kind:'none'}}};
   const current=await page.evaluate(()=>window.faultline.inspect());
   const invalidResult=await page.evaluate(async ({revision,invalid})=>{
-    try{await window.faultline.loadCase({expectedRevision:revision,case:invalid});return null}catch(e){return String(e?.message||e)}
+    try{await window.faultline.loadCase({trustedSource:true,expectedRevision:revision,case:invalid});return null}catch(e){return String(e?.message||e)}
   },{revision:current.revision,invalid});
   assert.equal(invalidResult,'INVALID_ORACLE','invalid complete cases must be rejected before canonical mutation');
   const afterInvalid=await page.evaluate(()=>window.faultline.inspect());

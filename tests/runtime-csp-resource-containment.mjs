@@ -29,7 +29,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<main id="target">dynamic resource fixture</main>',
       css:'',
       js:`const image=document.createElement('img');image.alt='';image.src='http://127.0.0.1:${sinkPort}/dynamic.png';document.body.append(image);`,
@@ -54,7 +54,7 @@ try {
 
   const embeddedState=await page.evaluate(()=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<main id="target">embedded resource fixture</main>',
       css:'',
       js:`const image=document.createElement('img');image.alt='';image.src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';document.body.append(image);`,

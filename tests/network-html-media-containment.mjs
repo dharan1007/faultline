@@ -41,7 +41,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<video id="media" src="http://127.0.0.1:${sinkPort}/dependency.mp4" controls></video>`,
       css:'',
       js:'',
@@ -65,7 +65,7 @@ try {
 
   const posterState=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<video id="media" poster="http://127.0.0.1:${sinkPort}/poster.png"></video>`,
       css:'',
       js:'',
@@ -82,7 +82,7 @@ try {
 
   const trackState=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<video id="media"><track kind="captions" src="http://127.0.0.1:${sinkPort}/captions.vtt" default></video>`,
       css:'',
       js:'',
@@ -105,7 +105,7 @@ try {
 
   const embeddedState=await page.evaluate(()=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<video id="media" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><track kind="captions" src="data:text/vtt,WEBVTT"></video>',
       css:'',
       js:'',

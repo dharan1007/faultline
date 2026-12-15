@@ -14,9 +14,9 @@ try{
   await page.waitForFunction(()=>window.faultline);
 
   let state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<main id="app"></main>'}),{revision:state.revision});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'css',source:''}),{revision:state.revision});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"throw new Error('OTHER_FAULT');"}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:'<main id="app"></main>'}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'css',source:''}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"throw new Error('OTHER_FAULT');"}),{revision:state.revision});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'runtime_error',equals:'EXPECTED_FAULT',action:{kind:'none'},delayMs:0}}),{revision:state.revision});
 
   const mismatch=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});
@@ -25,7 +25,7 @@ try{
   assert.equal(mismatch.evidence.actual,'OTHER_FAULT');
 
   state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"throw new Error('EXPECTED_FAULT');"}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"throw new Error('EXPECTED_FAULT');"}),{revision:state.revision});
   const match=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});
   assert.equal(match.status,'FAIL','the exact locked runtime error must still reproduce the failure');
   assert.equal(match.evidence.expected,'EXPECTED_FAULT');

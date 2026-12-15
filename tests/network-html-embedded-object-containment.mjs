@@ -25,7 +25,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<object id="plugin" data="http://127.0.0.1:${sinkPort}/dependency.html" type="text/html"></object>`,
       css:'',
       js:'',
@@ -49,7 +49,7 @@ try {
 
   const embedState=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<embed id="plugin" src="http://127.0.0.1:${sinkPort}/dependency.html" type="text/html">`,
       css:'',
       js:'',
@@ -64,7 +64,7 @@ try {
 
   const inertState=await page.evaluate(()=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<object id="plugin"><span>fallback only</span></object>',
       css:'',
       js:'',

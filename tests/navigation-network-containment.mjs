@@ -20,9 +20,9 @@ try{
   await page.waitForFunction(()=>window.faultline);
 
   let state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<main id="payload">contained</main>'}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:'<main id="payload">contained</main>'}),{revision:state.revision});
   const navigationSource=`location.href='http://127.0.0.1:${sinkPort}/escaped'`;
-  state=await page.evaluate(({revision,source})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source}),{revision:state.revision,source:navigationSource});
+  state=await page.evaluate(({revision,source})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source}),{revision:state.revision,source:navigationSource});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'dom_exists',selector:'#payload',equals:true,action:{kind:'none'},delayMs:0}}),{revision:state.revision});
 
   const rejected=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});
@@ -31,7 +31,7 @@ try{
   await page.waitForTimeout(150);
   assert.equal(sinkHits,0,'sandboxed experiment navigation must not reach the network');
 
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#payload').dataset.note='location.href is documentation text';"}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#payload').dataset.note='location.href is documentation text';"}),{revision:state.revision});
   const benign=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});
   assert.equal(benign.status,'FAIL','navigation words inside string literals must not be rejected');
   assert.equal(sinkHits,0);

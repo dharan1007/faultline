@@ -25,7 +25,7 @@ try {
 
   const state=await page.evaluate(({sinkPort})=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:`<iframe id="embedded" src="http://127.0.0.1:${sinkPort}/dependency.html" title="external dependency"></iframe>`,
       css:'',
       js:'',
@@ -49,7 +49,7 @@ try {
 
   const embeddedState=await page.evaluate(()=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({expectedRevision:current.revision,case:{
+    return window.faultline.loadCase({trustedSource:true,expectedRevision:current.revision,case:{
       html:'<iframe id="embedded" srcdoc="<p id=inside>embedded</p>" title="embedded source"></iframe>',
       css:'',
       js:'',

@@ -1,39 +1,19 @@
-# Security
+# Security boundary
 
-## Current controls
+## Supported execution
 
-- local-first execution and browser persistence
-- iframe `sandbox="allow-scripts"` without `allow-same-origin`
-- `default-src 'none'`
-- `connect-src 'none'`
-- no frames, workers, objects, base URI, media, fonts or form actions
-- blocked external script, HTML stylesheet, CSS `@import`, image, media, embedded-document, and object/embed dependencies are surfaced as structured `UNSAFE_NETWORK` evidence instead of being allowed to produce ordinary oracle PASS/FAIL results
-- runtime CSP violations and navigation attempts are surfaced as deterministic unresolved evidence
-- lexical loop guards injected into supported executable loops; unsupported unguarded forms are rejected before ordinary execution evidence
-- host-side experiment timeout and bounded action/wait/oracle-delay budgets
-- WebMCP schemas are bounded and do not expose arbitrary DOM execution or arbitrary remote-browser control
-- stale revision rejection on state-changing operations
+Only reviewed, trusted local source may execute. A browser session requires an explicit source acknowledgement. Source edits invalidate that acknowledgement. Imported captures require explicit trust before their baseline runs. WebMCP cannot grant trust and can import only source already trusted in the current session.
 
-## Playwright capture boundary
+The iframe has an opaque origin and a restrictive content policy. Browser support for iframe CSP varies. An iframe can navigate itself and static source scanning cannot prevent all navigation. Never treat the browser workbench as a hostile code boundary. A trusted source acknowledgement does not provide network isolation.
 
-`faultline.capture.v1` is an **ingestion artifact**, not permission for the hosted workbench to browse a URL.
+The CLI requires explicit source trust and uses Playwright routing to reject unexpected HTTP requests and WebSockets. Service workers are blocked. Browser routing does not control every browser network channel or provide process isolation. Use a separately managed execution environment with network and resource controls where required. A browser timeout cannot interrupt all same-thread work.
 
-- The Playwright adapter operates on a caller-owned `page`; navigation and authentication remain under the caller's test process.
-- The adapter never uploads the page and the hosted workbench never fetches `capture.source.url`.
-- HTML/CSS/JS are individually bounded to 1 MiB and the complete capture is bounded to 4 MiB.
-- Unknown/noncanonical capture shapes are rejected before execution or persistence.
-- External/inaccessible dependencies reported by the adapter cause deterministic `UNSUPPORTED_CAPTURE_DEPENDENCY` rejection.
-- The human file picker validates before enabling verification and renders capture metadata through text content rather than HTML injection.
-- `window.faultline.importCapture` and `faultline_import_capture` run the normalized candidate in the existing sandbox before canonical mutation. Only independently reproduced `FAIL` state can commit.
-- A reproduced `PASS`, `UNRESOLVED`, stale revision, cancellation, validation failure or persistence failure leaves the previous canonical case/provenance recoverable.
-- Capture provenance is metadata only. It is persisted/exported with the case but does not gain execution authority.
+## Data and evidence
 
-The current adapter snapshots already-authorized page DOM and readable stylesheet state. It does not reconstruct arbitrary application bundles, credentials, service workers, backend state, or hidden cross-origin dependencies. Caller-supplied deterministic JavaScript is required when the reproducer needs behavior not represented by the captured DOM/CSS alone.
+Source exports may contain sensitive application content. Review them before sharing. Default summaries omit URLs, titles, test paths and arbitrary metadata. Capture artifacts can still contain source and diagnostic data. Protect them according to the source application’s policy.
 
-## Known limits
+Evidence digests establish content consistency under the stated trust model. They do not authenticate an issuer or prove a unique cause. The independent verifier replays the declared action and compares the observed predicate evidence with the bundle.
 
-This is not an operating-system sandbox. JavaScript that performs expensive work without a guardable loop—for example pathological recursion or a single extremely expensive native call—can still consume renderer time before the host timeout recovers. Unsupported execution syntax is converted to structured `UNRESOLVED` evidence rather than intentionally executed without containment.
+## Reporting
 
-The current JavaScript reducer is structural at statement granularity and is not a standards-complete parser. HTML/CSS scanners intentionally target self-contained reproducible cases rather than malformed adversarial language corpora.
-
-A production service accepting untrusted third-party artifacts at scale should add process/VM isolation in addition to the browser sandbox. A future hosted remote-browser service, if ever introduced, would require a separate isolation/authentication/secrets design and is explicitly outside the current trust boundary.
+Report security issues privately through the repository security reporting channel when available. Include a minimal authorized reproduction and the affected revision. Avoid including credentials or private source.

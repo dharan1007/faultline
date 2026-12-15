@@ -30,9 +30,11 @@ try {
   },before.revision);
   const after=await page.evaluate(()=>window.faultline.inspect());
 
-  assert.match(outcome.error||'',/TRIAL_BUDGET_EXHAUSTED/,'an exhausted ddmin budget must be explicit instead of reporting an incomplete reduction as complete');
-  assert.equal(after.revision,before.revision,'budget exhaustion must not commit a partial canonical reduction');
-  assert.deepEqual(after.case,before.case,'budget exhaustion must preserve the exact canonical case');
+  assert.equal(outcome.error,null);
+  assert.equal(outcome.value.minimality,'BUDGET_EXHAUSTED');
+  assert.equal(outcome.value.trials,1);
+  assert.equal(after.revision,before.revision,'no source change must not create a revision');
+  assert.deepEqual(after.case,before.case,'a budget-only run must preserve canonical source');
 
   console.log('Reduction budget integrity PASS: exhausted trial budgets reject explicitly and cannot commit an incomplete canonical reduction.');
 } finally {

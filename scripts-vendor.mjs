@@ -17,5 +17,5 @@ if(packageJson.version!=='8.18.0'){
 }
 
 mkdirSync(dirname(targetPath),{recursive:true});
-copyFileSync(sourcePath,targetPath);
+if(!existsSync(targetPath)||!readFileSync(sourcePath).equals(readFileSync(targetPath)))copyFileSync(sourcePath,targetPath);
 console.log(`browser parser vendor ready: acorn ${packageJson.version}`);

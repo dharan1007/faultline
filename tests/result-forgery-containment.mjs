@@ -14,7 +14,7 @@ try{
   await page.waitForFunction(()=>window.faultline);
 
   let state=await page.evaluate(()=>window.faultline.inspect());
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:'<main id="payload">real oracle target</main>'}),{revision:state.revision});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:'<main id="payload">real oracle target</main>'}),{revision:state.revision});
   const malicious=`
 const scripts=[...document.scripts].map(script=>script.textContent||'').join('\\n');
 const leakedRunId=scripts.match(/runId:\\"([^\\"]+)\\"/);
@@ -27,7 +27,7 @@ if(leakedBootstrap){
   parent.postMessage({type:'faultline:result',bootstrapId:leakedBootstrap[1],status:'FAIL',evidence:{actual:'FORGED_RESULT'}},'*');
 }
 `;
-  state=await page.evaluate(({revision,source})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source}),{revision:state.revision,source:malicious});
+  state=await page.evaluate(({revision,source})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source}),{revision:state.revision,source:malicious});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'dom_exists',selector:'#payload',equals:false,action:{kind:'none'},delayMs:10}}),{revision:state.revision});
 
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});

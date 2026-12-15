@@ -565,6 +565,8 @@ function computedGlobalRisk(source){
 
 export function navigationRisk(candidate){
   const js=String(candidate?.js??'');
+  if(containsExecutableIdentifier(js,'serviceWorker')||/\[\s*['"]serviceWorker['"]\s*\]/.test(js))return {reason:'UNSAFE_NETWORK',axis:'js',capability:'service-worker'};
+  if(String(candidate?.html??'').includes('serviceWorker'))return {reason:'UNSAFE_NETWORK',axis:'html',capability:'service-worker'};
   if(containsExecutableCall(js,'Worker')||containsExecutableMemberCall(js,['window','self','globalThis'],'Worker'))return {reason:'UNSAFE_NETWORK',axis:'js',capability:'worker'};
   if(containsExecutableMemberCall(js,['navigator'],'sendBeacon'))return {reason:'UNSAFE_NETWORK',axis:'js',capability:'sendbeacon'};
   if(containsExecutableCall(js,'EventSource')||containsExecutableMemberCall(js,['window','self','globalThis'],'EventSource'))return {reason:'UNSAFE_NETWORK',axis:'js',capability:'eventsource'};
@@ -572,6 +574,7 @@ export function navigationRisk(candidate){
   if(containsExecutableCall(js,'XMLHttpRequest')||containsExecutableMemberCall(js,['window','self','globalThis'],'XMLHttpRequest'))return {reason:'UNSAFE_NETWORK',axis:'js',capability:'xmlhttprequest'};
   if(containsExecutableCall(js,'fetch')||containsExecutableMemberCall(js,['window','self','globalThis'],'fetch'))return {reason:'UNSAFE_NETWORK',axis:'js',capability:'fetch'};
   if(containsExecutableIdentifier(js,'location'))return {axis:'js',capability:'location'};
+  if(containsExecutableMemberCall(js,['Reflect'],'get'))return {axis:'js',capability:'reflective-access'};
   if(containsExecutableMemberCall(js,['window','self','globalThis','parent','top'],'open'))return {axis:'js',capability:'popup-navigation'};
   const computed=computedGlobalRisk(js);
   if(computed)return {axis:'js',capability:computed.property==='open'?'popup-navigation':'computed-global',...computed};

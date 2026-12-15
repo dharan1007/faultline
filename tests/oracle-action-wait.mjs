@@ -25,7 +25,7 @@ try{
   assert.equal(stepSchema.properties.durationMs?.maximum,2000,'wait steps must be bounded to two seconds per step');
 
   const start=await page.evaluate(()=>window.faultline.inspect());
-  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({
+  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({trustedSource:true,
     expectedRevision,
     case:{
       html:'<label>Name <input id="name"></label><button id="submit" type="button">Submit</button><div id="status">idle</div>',

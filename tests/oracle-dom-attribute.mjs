@@ -23,7 +23,7 @@ try{
   assert.ok(await page.locator('#oracle-kind option[value="dom_attribute"]').count(),'human oracle UI must expose DOM attribute measurement');
 
   const start=await page.evaluate(()=>window.faultline.inspect());
-  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({
+  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({trustedSource:true,
     expectedRevision,
     case:{
       html:'<button id="toggle" aria-expanded="false" data-state="closed">Toggle</button>',

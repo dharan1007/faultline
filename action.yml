@@ -1,7 +1,11 @@
 name: 'FAULTLINE browser failure analysis'
-description: 'Validate, reproduce, causally reduce, and export a faultline.capture.v1 artifact in a contained local browser workbench.'
+description: 'Analyze reviewed, trusted browser source using a local Playwright runner.'
 author: 'FAULTLINE'
 inputs:
+  trust-source:
+    description: 'Set true only after reviewing and authorizing the captured executable source.'
+    required: false
+    default: 'false'
   capture:
     description: 'Path to faultline.capture.v1 JSON in the caller workspace.'
     required: true
@@ -32,6 +36,15 @@ outputs:
 runs:
   using: 'composite'
   steps:
+    - name: Require explicit source authorization
+      shell: bash
+      env:
+        TRUST_SOURCE: ${{ inputs.trust-source }}
+        BROWSER: ${{ inputs.browser }}
+      run: |
+        set -euo pipefail
+        [[ "$TRUST_SOURCE" == "true" ]] || { echo "Reviewed source authorization required"; exit 1; }
+        case "$BROWSER" in chromium|firefox|webkit) ;; *) echo "Invalid browser"; exit 1 ;; esac
     - name: Install exact FAULTLINE dependencies
       shell: bash
       run: npm ci --ignore-scripts --prefix "$GITHUB_ACTION_PATH"
@@ -40,7 +53,9 @@ runs:
       run: node "$GITHUB_ACTION_PATH/scripts-vendor.mjs"
     - name: Install selected Playwright browser
       shell: bash
-      run: "$GITHUB_ACTION_PATH/node_modules/.bin/playwright" install --with-deps "${{ inputs.browser }}"
+      env:
+        BROWSER: ${{ inputs.browser }}
+      run: '"$GITHUB_ACTION_PATH/node_modules/.bin/playwright" install --with-deps "$BROWSER"'
     - name: Analyze captured failure
       id: analyze
       shell: bash
@@ -53,7 +68,7 @@ runs:
         FAULTLINE_MAX_TRIALS: ${{ inputs.max-trials }}
       run: |
         set -euo pipefail
-        args=(analyze "$FAULTLINE_CAPTURE" --out "$FAULTLINE_REPORT" --browser "$FAULTLINE_BROWSER" --axes "$FAULTLINE_AXES" --max-trials "$FAULTLINE_MAX_TRIALS")
+        args=(analyze "$FAULTLINE_CAPTURE" --trust-source --out "$FAULTLINE_REPORT" --browser "$FAULTLINE_BROWSER" --axes "$FAULTLINE_AXES" --max-trials "$FAULTLINE_MAX_TRIALS")
         if [ -n "$FAULTLINE_BUNDLE" ]; then args+=(--bundle "$FAULTLINE_BUNDLE"); fi
         node "$GITHUB_ACTION_PATH/bin/faultline.mjs" "${args[@]}"
         test -s "$FAULTLINE_REPORT"

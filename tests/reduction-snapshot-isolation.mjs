@@ -20,7 +20,7 @@ try{
 
   const prepared=await page.evaluate(()=>{
     const current=window.faultline.inspect();
-    return window.faultline.loadCase({
+    return window.faultline.loadCase({trustedSource:true,
       expectedRevision:current.revision,
       case:{
         html:'<main id="subject" class="bad"><h1>Failure</h1><p>alpha</p><p>beta</p><p>gamma</p></main>',
@@ -38,7 +38,7 @@ try{
     await new Promise(r=>setTimeout(r,80));
     const beforeConcurrent=window.faultline.inspect();
     const concurrentCss='.bad{color:rgb(0, 0, 255)} h1{font-weight:700} p{margin:4px}';
-    const concurrent=window.faultline.applySource({
+    const concurrent=window.faultline.applySource({trustedSource:true,
       expectedRevision:beforeConcurrent.revision,
       targetAxis:'css',
       source:concurrentCss

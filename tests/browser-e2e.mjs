@@ -21,7 +21,7 @@ try{
   const response=await page.goto(`http://127.0.0.1:${port}/`,{waitUntil:'networkidle'});
   assert.equal(response.status(),200);
   await page.waitForFunction(()=>window.faultline && window.__webmcpTools?.length===17);
-  assert.deepEqual(await page.evaluate(()=>Object.keys(window.faultline).sort()),['applySource','autopilot','defineOracle','exportBundle','exportCase','history','importCapture','inspect','loadCase','manifest','pin','probe','reduce','resetCase','restore','revisions','run','units'].sort());
+  assert.deepEqual(await page.evaluate(()=>Object.keys(window.faultline).sort()),['applySource','autopilot','defineOracle','exportBundle','exportCase','exportEvidence','trustCase','trustCapture','history','importCapture','inspect','loadCase','manifest','pin','probe','reduce','resetCase','restore','revisions','run','units'].sort());
   assert.equal(await page.locator('#webmcp').textContent(),'WebMCP ready · 17 tools');
   const connectionText=await page.locator('.connection').textContent();
   assert.match(connectionText,/17 WebMCP tools/i);
@@ -61,6 +61,7 @@ try{
   const concurrencyBefore=await page.evaluate(()=>window.faultline.inspect());
   const delayedOracle={...concurrencyBefore.case.oracle,delayMs:120};
   const delayed=await page.evaluate(({expectedRevision,oracle})=>window.faultline.defineOracle({expectedRevision,oracle}),{expectedRevision:concurrencyBefore.revision,oracle:delayedOracle});
+  await page.evaluate(expectedRevision=>window.faultline.trustCase({expectedRevision,acknowledge:true}),delayed.revision);
   const concurrentResults=await page.evaluate(expectedRevision=>Promise.all([window.faultline.run({expectedRevision}),window.faultline.run({expectedRevision})]),delayed.revision);
   assert.deepEqual(concurrentResults.map(r=>r.status),['FAIL','FAIL'],'concurrent experiments must not overwrite the shared sandbox');
   assert.equal(concurrentResults.some(r=>r.evidence?.reason==='HOST_TIMEOUT'),false,'concurrent experiments must never induce HOST_TIMEOUT by replacing each other');
@@ -79,11 +80,11 @@ try{
   await page.reload({waitUntil:'networkidle'});await page.waitForFunction(()=>window.faultline && window.__webmcpTools?.length===17);
   const reloaded=await page.evaluate(()=>window.faultline.inspect());assert.equal(reloaded.revision,persistedRevision);assert.equal(reloaded.case.html,persistedHtml);assert.ok((await page.evaluate(()=>window.faultline.history())).length>=3);
 
-  const edited=await page.evaluate(()=>window.faultline.applySource({targetAxis:'html',source:window.faultline.inspect().case.html+'<p id="reload-noise">reload noise</p>'}));assert.notEqual(edited.revision,persistedRevision);assert.ok(edited.case.html.includes('reload-noise'));
+  const edited=await page.evaluate(()=>window.faultline.applySource({trustedSource:true,targetAxis:'html',source:window.faultline.inspect().case.html+'<p id="reload-noise">reload noise</p>'}));assert.notEqual(edited.revision,persistedRevision);assert.ok(edited.case.html.includes('reload-noise'));
   const restored=await page.evaluate(targetRevision=>window.faultline.restore({targetRevision}),persistedRevision);assert.ok(!restored.case.html.includes('reload-noise'));assert.ok(restored.revision!==edited.revision);
 
   const requestCountBeforeContainment=requests.length;
-  await page.evaluate(()=>window.faultline.applySource({targetAxis:'js',source:"fetch('/__faultline_side_effect__').catch(()=>{});"}));
+  await page.evaluate(()=>window.faultline.applySource({trustedSource:true,targetAxis:'js',source:"fetch('/__faultline_side_effect__').catch(()=>{});"}));
   const containedRun=await page.evaluate(()=>window.faultline.run());
   assert.equal(containedRun.status,'UNRESOLVED');
   assert.equal(containedRun.evidence?.reason,'UNSAFE_NETWORK');

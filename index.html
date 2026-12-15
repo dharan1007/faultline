@@ -45,7 +45,7 @@
 
 <main class="app-shell">
   <section class="workspace-overview intro" aria-labelledby="workbench-title">
-    <div class="intro-copy"><p class="eyebrow">Causal debugging workbench</p><h1 id="workbench-title">Reduce the failure. Keep the proof.</h1><p>Load a browser failure, lock the condition that proves it, then let FAULTLINE minimize semantic units while preserving revision-bound evidence. The same deterministic engine is available to humans, browser APIs, and WebMCP agents.</p></div>
+    <div class="intro-copy"><p class="eyebrow">Causal debugging workbench</p><h1 id="workbench-title">Reduce a browser failure</h1><p>Load a reviewed local case, define its failure predicate, and reduce source while recording the tested evidence. A matching predicate does not establish a unique cause.</p></div>
     <div class="overview-stats" aria-label="Workbench capabilities"><div class="workspace-stat"><span>Execution</span><strong>Deterministic</strong></div><div class="workspace-stat"><span>Surface</span><strong>Browser + WebMCP</strong></div><div class="workspace-stat"><span>Boundary</span><strong>Sandboxed</strong></div></div>
   </section>
 
@@ -65,10 +65,10 @@
 
     <section id="oracle-workspace" class="surface oracle-surface" aria-labelledby="experiment-title">
       <div class="surface-header">
-        <div class="heading-group"><span class="step-badge">2</span><div><div class="surface-kicker"><p class="eyebrow">Define oracle</p></div><h2 id="experiment-title" class="section-title">Live experiment</h2><p class="section-copy">Measure one deterministic failure condition inside the isolated preview.</p></div></div>
+        <div class="heading-group"><span class="step-badge">2</span><div><div class="surface-kicker"><p class="eyebrow">Define oracle</p></div><h2 id="experiment-title" class="section-title">Live experiment</h2><p class="section-copy">Measure the configured predicate. Only execute reviewed source. Browser isolation cannot prevent every navigation.</p></div></div>
       </div>
       <div class="surface-body">
-        <div class="preview-shell"><div class="preview-toolbar" aria-hidden="true"><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-label">isolated preview</span></div><iframe id="preview" sandbox="allow-scripts" csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; worker-src 'none'; child-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" title="FAULTLINE isolated experiment"></iframe></div>
+        <div class="preview-shell"><div class="preview-toolbar" aria-hidden="true"><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-label">trusted source preview</span></div><iframe id="preview" sandbox="allow-scripts" csp="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; worker-src 'none'; child-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" title="FAULTLINE isolated experiment"></iframe></div>
         <div class="oracle-form">
           <div class="row"><div><label for="oracle-kind">Oracle type</label><select id="oracle-kind"><option value="dom_property">DOM property</option><option value="dom_attribute">DOM attribute</option><option value="computed_style">Computed style</option><option value="dom_exists">DOM existence</option><option value="runtime_error">Runtime error</option></select></div><div><label for="oracle-selector">Target selector</label><input id="oracle-selector" value="#modal"></div></div>
           <div class="row"><div><label for="oracle-property">Property</label><input id="oracle-property" value="open"></div><div><label for="oracle-equals">Failure value</label><input id="oracle-equals" value="true"></div></div>
@@ -82,12 +82,12 @@
 
     <section id="reduction-workspace" class="surface reduction-surface" aria-labelledby="reduction-title">
       <div class="surface-header">
-        <div class="heading-group"><span class="step-badge">3</span><div><div class="surface-kicker"><p class="eyebrow">Run / reduce</p></div><h2 id="reduction-title" class="section-title">Reduction frontier</h2><p class="section-copy">Probe one unit or automatically minimize an axis while preserving the failure.</p></div></div>
+        <div class="heading-group"><span class="step-badge">3</span><div><div class="surface-kicker"><p class="eyebrow">Run / reduce</p></div><h2 id="reduction-title" class="section-title">Reduction frontier</h2><p class="section-copy">Probe a unit or reduce an axis while preserving the configured predicate. Terminal checks depend on the trial budget.</p></div></div>
       </div>
       <div class="surface-body">
         <div class="reduction-summary"><span class="metric"><strong id="unit-count">0 units</strong> detected on active axis</span><span class="tool-badge">Deterministic ddmin</span></div>
         <div class="actions" style="margin-bottom:11px"><button id="pin" class="btn" disabled>Pin / unpin selected</button><button id="probe" class="btn" disabled>Probe selected</button><button id="reduce" class="btn primary">Reduce HTML</button><button id="autopilot" class="btn">Autopilot all axes</button></div>
-        <div id="units" class="units" role="listbox" aria-label="Semantic units"></div>
+        <div id="units" class="units" role="group" aria-label="Semantic units"></div>
       </div>
     </section>
   </div>

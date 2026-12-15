@@ -23,7 +23,7 @@ try{
   assert.equal(actionSchema.properties.value?.type,'string','WebMCP set_value actions must advertise a string value');
 
   const start=await page.evaluate(()=>window.faultline.inspect());
-  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({
+  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({trustedSource:true,
     expectedRevision,
     case:{
       html:'<label>Name <input id="name"></label><div id="status">empty</div><div id="not-control">plain</div>',

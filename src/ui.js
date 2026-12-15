@@ -107,15 +107,19 @@ function installCaptureImport(){
   actions.className='actions';
   actions.style.marginTop='10px';
 
+  const trustLabel=document.createElement('label');
+  const trust=document.createElement('input');trust.type='checkbox';trust.id='trust-capture';
+  trustLabel.append(trust,document.createTextNode(' I reviewed this source and trust it to execute in my browser. Browser isolation cannot prevent all navigation.'));
   const verify=document.createElement('button');
   verify.id='verify-capture';
   verify.type='button';
   verify.className='btn primary';
   verify.textContent='Verify & import';
   verify.disabled=true;
+  trust.addEventListener('change',()=>{verify.disabled=!pendingCapture||!trust.checked;});
 
   file.addEventListener('change',async()=>{
-    pendingCapture=null;
+    pendingCapture=null;trust.checked=false;
     verify.disabled=true;
     const selected=file.files?.[0];
     if(!selected){
@@ -133,7 +137,7 @@ function installCaptureImport(){
       const testTitle=typeof parsed.provenance?.testTitle==='string'?parsed.provenance.testTitle:'No test title';
       captureSummary.textContent=`${testTitle}\n${sourceTitle}\n${sourceUrl}\nOracle: ${parsed.oracle?.kind||'unknown'}`;
       status.textContent='Capture validated locally. Canonical state is unchanged until verification succeeds.';
-      verify.disabled=false;
+      verify.disabled=!trust.checked;
     }catch(error){
       captureSummary.textContent=selected.name;
       status.textContent=`Capture rejected: ${String(error?.message||error)}`;
@@ -141,23 +145,23 @@ function installCaptureImport(){
   });
 
   verify.addEventListener('click',async()=>{
-    if(!pendingCapture)return;
+    if(!pendingCapture||!trust.checked)return;
     verify.disabled=true;
     status.textContent='Verifying captured failure in isolated sandbox…';
     try{
       const current=window.faultline.inspect();
-      const result=await window.faultline.importCapture({expectedRevision:current.revision,capture:pendingCapture});
+      const result=await window.faultline.importCapture({expectedRevision:current.revision,capture:pendingCapture,trustedSource:true});
       status.textContent=`Imported ${result.revision} · baseline ${result.baseline.status}`;
     }catch(error){
       status.textContent=`Import blocked: ${String(error?.message||error)}`;
       reportActionError(error);
     }finally{
-      verify.disabled=pendingCapture===null;
+      verify.disabled=pendingCapture===null||!trust.checked;
     }
   });
 
   actions.append(verify);
-  details.append(disclosure,help,label,file,captureSummary,status,actions);
+  details.append(disclosure,help,label,file,captureSummary,trustLabel,status,actions);
   actionBar.insertAdjacentElement('afterend',details);
 }
 
@@ -244,6 +248,17 @@ function installCaseJsonExport(){
   });
 
   reproducerButton.insertAdjacentElement('beforebegin',button);
+  const evidence=document.createElement('button');evidence.type='button';evidence.className='btn';evidence.textContent='Export verified evidence';
+  evidence.addEventListener('click',async()=>{
+    evidence.disabled=true;
+    try{
+      const state=window.faultline.inspect();const artifact=await window.faultline.exportEvidence({expectedRevision:state.revision});
+      const url=URL.createObjectURL(new Blob([JSON.stringify(artifact,null,2)],{type:'application/json'}));
+      const link=document.createElement('a');link.href=url;link.download='faultline-reproduction.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),0);
+    }catch(error){reportActionError(error);}finally{evidence.disabled=false;}
+  });
+  reproducerButton.insertAdjacentElement('beforebegin',evidence);
 }
 
 function installRevisionRecovery(){

@@ -25,7 +25,7 @@ try{
   assert.equal(actionSchema.properties.steps.items.properties.checked?.type,'boolean','sequence set_checked steps must advertise a boolean checked state');
 
   const start=await page.evaluate(()=>window.faultline.inspect());
-  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({
+  const loaded=await page.evaluate(async expectedRevision=>window.faultline.loadCase({trustedSource:true,
     expectedRevision,
     case:{
       html:'<label><input id="agree" type="checkbox"> Agree</label><div id="status">declined</div><div id="not-checkable">plain</div>',
@@ -60,7 +60,7 @@ try{
   assert.equal(negative.evidence.reason,'ACTION_TARGET_NOT_CHECKABLE','unsupported set_checked targets must fail with stable machine-readable evidence');
 
   const radioRevision=(await page.evaluate(()=>window.faultline.inspect())).revision;
-  await page.evaluate(async expectedRevision=>window.faultline.loadCase({
+  await page.evaluate(async expectedRevision=>window.faultline.loadCase({trustedSource:true,
     expectedRevision,
     case:{
       html:'<input id="r1" type="radio" name="choice"><input id="r2" type="radio" name="choice" checked><div id="status">r2</div>',

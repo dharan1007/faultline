@@ -21,8 +21,8 @@ try{
 
   let state=await page.evaluate(()=>window.faultline.inspect());
   const html=`<main id="payload">contained</main><a id="escape" href="http://127.0.0.1:${sinkPort}/anchor-escape">escape</a>`;
-  state=await page.evaluate(({revision,html})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'html',source:html}),{revision:state.revision,html});
-  state=await page.evaluate(({revision})=>window.faultline.applySource({expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#escape').click()"}),{revision:state.revision});
+  state=await page.evaluate(({revision,html})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'html',source:html}),{revision:state.revision,html});
+  state=await page.evaluate(({revision})=>window.faultline.applySource({trustedSource:true,expectedRevision:revision,targetAxis:'js',source:"document.querySelector('#escape').click()"}),{revision:state.revision});
   state=await page.evaluate(({revision})=>window.faultline.defineOracle({expectedRevision:revision,oracle:{kind:'dom_exists',selector:'#payload',equals:true,action:{kind:'none'},delayMs:0}}),{revision:state.revision});
 
   const result=await page.evaluate(({revision})=>window.faultline.run({expectedRevision:revision}),{revision:state.revision});

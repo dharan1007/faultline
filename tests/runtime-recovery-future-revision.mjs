@@ -47,7 +47,7 @@ try{
       return String(error?.message||error);
     }
   });
-  assert.equal(restoreError,'REVISION_NOT_FOUND','a forged future recovery revision must not be restorable into canonical state');
+  assert.equal(restoreError,'STORAGE_READ_ONLY','a forged future recovery revision must block writes until recovery');
 
   const canonical=await page.evaluate(()=>window.faultline.inspect());
   assert.equal(canonical.revision,'r1','rejecting impossible recovery history must not advance canonical revision');

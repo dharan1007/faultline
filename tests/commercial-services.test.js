@@ -45,6 +45,6 @@ test('clean /services URL is routed to the paid services document',()=>{
 
 test('paid services are discoverable and payment requires acceptance',()=>{
   const index=read('index.html'),build=read('scripts-build.mjs');
-  assert.match(index,/href="\/services"[^>]*>Services<\/a>/);
+  assert.match(index,/href="\.\/services\.html"[^>]*>Services<\/a>/);
   assert.match(build,/paymentAfterAcceptance:true/);assert.doesNotMatch(build,/rzp\.io|rzp_(?:test|live)_[A-Za-z0-9]+/);
 });

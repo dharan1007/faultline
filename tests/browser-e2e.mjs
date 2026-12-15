@@ -1,10 +1,21 @@
 import { chromium } from 'playwright';
-import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { resolve, extname, sep } from 'node:path';
 import assert from 'node:assert/strict';
 
-const port=4173;
-const server=spawn(process.execPath,['-e',`const http=require('http'),fs=require('fs'),path=require('path');http.createServer((req,res)=>{let p=req.url.split('?')[0];if(p==='/')p='/index.html';const f=path.join(process.cwd(),p);if(!f.startsWith(process.cwd())){res.statusCode=403;return res.end()}fs.readFile(f,(e,b)=>{if(e){res.statusCode=404;return res.end('not found')}if(f.endsWith('.js'))res.setHeader('content-type','application/javascript');if(f.endsWith('.html'))res.setHeader('content-type','text/html; charset=utf-8');res.end(b)})}).listen(${port},'127.0.0.1')`],{stdio:'inherit'});
-await new Promise(r=>setTimeout(r,700));
+const root=resolve('.');
+const server=createServer(async(req,res)=>{
+  try{
+    const pathname=new URL(req.url,'http://127.0.0.1').pathname;
+    const file=resolve(root,'.'+(pathname==='/'?'/index.html':pathname));
+    if(!file.startsWith(root+sep))throw Error('PATH');
+    res.setHeader('content-type',({'.js':'application/javascript','.html':'text/html; charset=utf-8','.css':'text/css'})[extname(file)]??'application/octet-stream');
+    res.end(await readFile(file));
+  }catch{res.statusCode=404;res.end();}
+});
+await new Promise((ok,fail)=>server.listen(0,'127.0.0.1',ok).once('error',fail));
+const port=server.address().port;
 
 let browser;
 try{
@@ -94,4 +105,4 @@ try{
 
   await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);assert.equal(await page.locator('#source').isVisible(),true);assert.equal(await page.locator('#preview').isVisible(),true);assert.equal(errors.length,0,errors.join('\n'));
   console.log('Browser gate PASS: Chromium loaded UI, registered 17 spec-valid WebMCP tools with semantic-unit discovery, targeted cancellation, and revision guards on every canonical operation, serialized concurrent sandbox experiments, rejected stale source/oracle mutations, ran oracle, probed, reduced, persisted revisions across reload, restored a pre-reload snapshot, surfaced blocked fetch attempts as unsafe-network evidence, and passed mobile overflow checks.');
-} finally {if(browser)await browser.close();server.kill('SIGTERM');}
+} finally {try{if(browser)await browser.close();}finally{await new Promise(ok=>server.close(ok));}}

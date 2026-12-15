@@ -12,10 +12,79 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
+      - run: node scripts-vendor.mjs
       - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm test
       - run: npm run check
       - run: npm run test:browser
+      - run: npm run test:production
+      - run: npm run --silent test:corpus > "$RUNNER_TEMP/faultline-public-corpus.json"
+      - run: npm audit --omit=dev --audit-level=high
       - run: npm run build
+      - run: node scripts-verify-release.mjs public "$GITHUB_SHA" > "$RUNNER_TEMP/faultline-build-verification.json"
       - run: npm run sbom
       - run: npm run verify:package
+      - run: npm run --silent qualify:package > "$RUNNER_TEMP/faultline-installed-qualification.json"
+      - name: Prepare reviewed synthetic Action input
+        run: |
+          mkdir -p "$RUNNER_TEMP/faultline-action"
+          node tests/write-action-fixture.mjs "$RUNNER_TEMP/faultline-action/capture.json"
+      - name: Exercise Action with default source-minimal output
+        id: action-default
+        uses: ./
+        with:
+          trust-source: 'true'
+          capture: ${{ runner.temp }}/faultline-action/capture.json
+          report: ${{ runner.temp }}/faultline-action/report.json
+          browser: chromium
+          axes: html
+          max-trials: '20'
+      - name: Exercise explicit source-bearing Action output
+        uses: ./
+        with:
+          trust-source: 'true'
+          capture: ${{ runner.temp }}/faultline-action/capture.json
+          report: ${{ runner.temp }}/faultline-action/opt-in-report.json
+          bundle: ${{ runner.temp }}/faultline-action/reproduction.json
+          browser: firefox
+          axes: html
+          max-trials: '20'
+      - name: Reject missing Action trust
+        id: no-trust
+        continue-on-error: true
+        uses: ./
+        with:
+          trust-source: 'false'
+          capture: ${{ runner.temp }}/faultline-action/capture.json
+      - name: Reject invalid Action browser
+        id: invalid-browser
+        continue-on-error: true
+        uses: ./
+        with:
+          trust-source: 'true'
+          capture: ${{ runner.temp }}/faultline-action/capture.json
+          browser: invalid
+      - name: Verify Action outputs and replay
+        env:
+          NO_TRUST: ${{ steps.no-trust.outcome }}
+          INVALID_BROWSER: ${{ steps.invalid-browser.outcome }}
+        run: |
+          test "$NO_TRUST" = failure
+          test "$INVALID_BROWSER" = failure
+          node tests/verify-action-outputs.mjs "$RUNNER_TEMP/faultline-action"
+          node bin/faultline.mjs verify "$RUNNER_TEMP/faultline-action/reproduction.json" --trust-source --browser firefox > /dev/null
+      - name: Retain synthetic qualification receipts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: faultline-qualification-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/faultline-build-verification.json
+            ${{ runner.temp }}/faultline-installed-qualification.json
+            ${{ runner.temp }}/faultline-public-corpus.json
+            ${{ runner.temp }}/faultline-action/report.json
+          if-no-files-found: error
+      - name: Remove temporary synthetic source
+        if: always()
+        run: |
+          rm -f -- "$RUNNER_TEMP/faultline-action/capture.json" "$RUNNER_TEMP/faultline-action/reproduction.json" "$RUNNER_TEMP/faultline-action/opt-in-report.json" "$RUNNER_TEMP/faultline-action/report.json"
+          rmdir -- "$RUNNER_TEMP/faultline-action" || true

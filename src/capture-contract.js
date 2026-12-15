@@ -51,6 +51,11 @@ export function validateOracleBounds(oracle){
   for(const key of ['kind','selector','property','errorPhase'])if(oracle[key]!==undefined)bounded(oracle[key],4096);
   const expected=oracle.equals;
   if(expected!==undefined&&expected!==null&&typeof expected!=='boolean'&&!(typeof expected==='number'&&Number.isFinite(expected))&&!(typeof expected==='string'&&expected.length<=4096))fail('INVALID_ORACLE');
+  if(oracle.kind==='dom_exists'&&typeof expected!=='boolean')fail('INVALID_ORACLE');
+  if(oracle.kind==='dom_attribute'&&!(typeof expected==='string'||expected===null))fail('INVALID_ORACLE');
+  // The runner compares computed CSS values after String(expected) normalization.
+  if(oracle.kind==='computed_style'&&!(typeof expected==='string'||(typeof expected==='number'&&Number.isFinite(expected))))fail('INVALID_ORACLE');
+  if(oracle.kind==='dom_property'&&expected===undefined)fail('INVALID_ORACLE');
   const visit=(action,depth)=>{
     if(!action||typeof action!=='object'||Array.isArray(action)||depth>1)fail('INVALID_ORACLE');
     for(const key of ['kind','selector'])if(action[key]!==undefined)bounded(action[key],4096);

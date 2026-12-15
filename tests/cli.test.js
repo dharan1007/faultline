@@ -6,6 +6,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {WORKBENCH_CONTEXT_OPTIONS,isOpaqueFrameBlockInstrumentationError} from '../bin/playwright-context.mjs';
 
 const execFileAsync=promisify(execFile);
 const cli=new URL('../bin/faultline.mjs',import.meta.url);
@@ -19,6 +20,20 @@ const capture={
 };
 
 async function fixture(){const dir=await mkdtemp(join(tmpdir(),'faultline-cli-'));const file=join(dir,'capture.json');await writeFile(file,JSON.stringify(capture));return{dir,file};}
+
+test('CLI blocks service workers and recognizes only known Playwright instrumentation stacks',()=>{
+  assert.equal(WORKBENCH_CONTEXT_OPTIONS.serviceWorkers,'block');
+  const message="Failed to read the 'serviceWorker' property from 'Navigator': Service worker is disabled because the context is sandboxed and lacks the 'allow-same-origin' flag.";
+  const error={name:'SecurityError',message,stack:`SecurityError: ${message}\n    at <anonymous>:3:15\n    at <anonymous>:5:7`};
+  assert.equal(isOpaqueFrameBlockInstrumentationError(error,'chromium'),true);
+  assert.equal(isOpaqueFrameBlockInstrumentationError({...error,stack:error.stack+'\n    at candidate.js:1:1'},'chromium'),false);
+  assert.equal(isOpaqueFrameBlockInstrumentationError(error,'firefox'),false);
+  assert.equal(isOpaqueFrameBlockInstrumentationError({...error,name:'Error'},'chromium'),false);
+  const webkitMessage="Service Worker is disabled because the context is sandboxed and lacks the 'allow-same-origin' flag";
+  const webkitError={name:'SecurityError',message:webkitMessage,stack:`SecurityError: ${webkitMessage}\n    at unknown (web-inspector://bootstrap.js:19:14)\n    at global code (web-inspector://bootstrap.js:21:7)`};
+  assert.equal(isOpaqueFrameBlockInstrumentationError(webkitError,'webkit'),true);
+  assert.equal(isOpaqueFrameBlockInstrumentationError({...webkitError,stack:webkitError.stack+'\n    at candidate.js:1:1'},'webkit'),false);
+});
 
 test('CLI validate emits machine-readable capture evidence without source text',async()=>{
   const {dir,file}=await fixture();

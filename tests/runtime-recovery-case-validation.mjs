@@ -48,7 +48,7 @@ try{
       return String(error?.message||error);
     }
   });
-  assert.equal(restoreError,'REVISION_NOT_FOUND','malformed recovery cases must not be restorable into canonical state');
+  assert.equal(restoreError,'STORAGE_READ_ONLY','malformed recovery cases must block writes until recovery');
 
   const canonical=await page.evaluate(()=>window.faultline.inspect());
   assert.equal(canonical.revision,'r2','rejecting malformed recovery metadata must not advance canonical revision');

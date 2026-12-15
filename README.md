@@ -52,7 +52,7 @@ node bin/faultline.mjs analyze --trust-source failure.faultline.json \
   --out faultline-report.json
 ```
 
-The default CI report is source-minimal. It contains hashes, byte counts, capture provenance, reduction statistics, final failure evidence and containment evidence. Full captured/reduced source is written only when you explicitly request it:
+The default CI report contains hashes, byte counts, summarized capture provenance, reduction statistics, final failure evidence and containment evidence. Predicate values, selectors and error messages can contain sensitive data. Review the report and command output before sharing. The optional bundle contains the reduced case and must be handled as source:
 
 ```bash
 node bin/faultline.mjs analyze --trust-source failure.faultline.json \
@@ -76,6 +76,7 @@ The repository ships a composite action that runs the same CLI analysis on the c
 - uses: dharan1007/faultline@<immutable-commit-or-reviewed-tag>
   with:
     capture: artifacts/failure.faultline.json
+    trust-source: 'true' # Set only after reviewing the captured source.
     report: artifacts/faultline-report.json
     browser: chromium
     axes: html,css,js
@@ -129,9 +130,9 @@ UNRESOLVED
 
 ## Reduction model
 
-The canonical reducer extracts semantic units for HTML/CSS/JavaScript, protects pinned units and required ancestors, verifies the baseline, and performs bounded delta-debugging trials. JavaScript uses pinned Acorn parsing. Invalid JavaScript cannot be reduced or certified.
+The canonical reducer extracts semantic units for HTML/CSS/JavaScript, protects pinned units and required ancestors, verifies the baseline, and performs bounded delta-debugging trials. JavaScript reduction requires a successful pinned Acorn parse. Invalid JavaScript is rejected for reduction.
 
-Reduction is one source axis at a time. A candidate is committed only after the oracle still returns `FAIL`. Final export preserves revision-bound provenance and bounded experiment history.
+Reduction is one source axis at a time. A candidate is committed only after final verification preserves the compatible `FAIL` observation. Budget exhaustion may still commit verified removals and reports incomplete minimality. Autopilot processes axes sequentially, so earlier verified revisions can remain if a later axis fails or is cancelled. Final export preserves revision-bound provenance and bounded experiment history.
 
 ## Security boundary
 
@@ -143,32 +144,19 @@ Read [the security boundary](docs/SECURITY.md) and [production contract](docs/PR
 
 The workbench exposes the same canonical operations through `window.faultline` and, where supported, browser WebMCP via `document.modelContext.registerTool()`. The production WebMCP surface has 17 tools covering inspection, capture import, case loading/reset, run, oracle/source mutation, semantic-unit discovery, probe, reduction, pinning, revisions/history, structured export and Autopilot.
 
-Agent surfaces are not privileged implementations: they call the same revision-guarded canonical runtime used by the human workbench.
+Agent surfaces call the same canonical runtime used by the human workbench. Long-running tools support native abort signals and request-ID cancellation. Cancellation is cooperative and cannot undo a revision already committed or interrupt all same-thread work. Check the current revision and history after cancellation.
 
 ## Supply-chain and release evidence
 
-Production CI uses `npm ci --ignore-scripts` against the committed `package-lock.json` and fails on high-severity runtime dependency advisories. Acorn and Playwright are exact-version dependencies. Dependabot monitors both npm and GitHub Actions dependencies.
+The manually dispatched qualification workflow installs the lockfile with `npm ci --ignore-scripts`, installs browsers, and runs unit tests, syntax checks, browser and CLI checks, public corpus adaptations, dependency audit, build, SBOM generation, package verification and clean-consumer replay. It also exercises the composite Action with synthetic inputs. It has read-only repository permissions and does not publish an archive or deploy production. A dry run does not validate an installed package.
 
-Every release gate verifies:
+Acorn and Playwright are exact-version dependencies. The parser staging script checks the locked Acorn version and tarball integrity string and a separately pinned SHA-256 of the extracted ESM file. The build rechecks the staged parser. See [the production contract](docs/PRODUCTION.md) for provenance limits. Dependabot is configured for npm and GitHub Actions.
 
-- deterministic unit/contract tests;
-- syntax/static checks;
-- package exports;
-- `npm pack --dry-run`;
-- SPDX 2.3 SBOM generation from the exact lockfile;
-- reducer performance/regression budget;
-- the complete Chromium/WebMCP suite;
-- representative Chromium, Firefox and WebKit behavior;
-- real packaged CLI capture -> reproduce -> reduce -> re-verify behavior;
-- CodeQL.
-
-Release evidence includes the benchmark output, SBOM, `release.json` and `integrity.json`.
-
-The public Vercel deployment is accepted only when the canonical URL converges to the exact verified `main` SHA and the deployed runtime files match their SHA-256 integrity manifest. “Deployment READY” by itself is not release evidence.
+Build outputs include `release.json` and `integrity.json`. The SBOM is generated from the lockfile. Collect these and any test or benchmark results from the actual qualification run.
 
 ## Performance evidence
 
-CI records original/reduced bytes, semantic-unit counts, trial count, wall time and failure preservation on a deterministic reducer benchmark. Those numbers are a regression budget, not a universal SLO. Real runtime depends on source size, oracle cost, browser startup, selected axes and trial budget.
+The reducer benchmark can record original and reduced bytes, semantic-unit counts, trials, wall time and failure preservation. Run `node tests/reducer-benchmark.mjs` and retain the output when qualifying performance. Results depend on source size, oracle cost, browser startup, selected axes and trial budget.
 
 ## Run the repository verification locally
 
@@ -190,9 +178,9 @@ A release should not claim browser readiness from syntax/unit checks alone.
 
 ## Production deployment and rollback
 
-Vercel Git integration deploys the public workbench from `main`. `release.json` identifies source provenance; `integrity.json` binds the shipped runtime assets. A post-release workflow verifies canonical production against the accepted source tree.
+The build emits source identity metadata and a SHA-256 manifest for staged assets. Repository configuration alone does not establish the current Vercel deployment, branch protection, promotion or rollback. The qualification workflow does not perform post-release verification.
 
-If verification fails, the deployment is treated as failed even if Vercel reports it ready. Roll back to the last accepted Vercel deployment or revert the offending `main` commit, rerun the complete repository gate, and accept production only after exact-tree verification passes again.
+An authorized release owner should verify the deployed source identity and compare each served asset with the accepted build. If verification fails, investigate and use the authorized deployment rollback or reviewed revert process. Check storage and capture compatibility and repeat qualification before accepting the deployment.
 
 ## Non-goals
 

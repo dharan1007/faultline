@@ -6,6 +6,7 @@ import {dirname,extname,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {validateCaptureArtifact,normalizeCaptureArtifact,summarizeCaptureProvenance} from '../src/capture-contract.js';
 import {semanticUnits} from '../src/reducer-engine.js';
+import {WORKBENCH_CONTEXT_OPTIONS,isOpaqueFrameBlockInstrumentationError} from './playwright-context.mjs';
 
 const APP_ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)));
 const MAX_CAPTURE_FILE_BYTES=4*1024*1024;
@@ -67,11 +68,11 @@ async function analyze(capture,options){
   const axes=(options.axes??'html,css,js').split(',').map(x=>x.trim()).filter(Boolean);if(!axes.length||axes.some(axis=>!AXES.has(axis))||new Set(axes).size!==axes.length)fail('INVALID_AXES');
   const maxTrials=Number(options['max-trials']??80);if(!Number.isInteger(maxTrials)||maxTrials<1||maxTrials>200)fail('INVALID_MAX_TRIALS');
   const {chromium,firefox,webkit}=await import('playwright');const browserType={chromium,firefox,webkit}[browserName];
-  const local=await startWorkbenchServer();let browser;const pageErrors=[],violations=[];
+  const local=await startWorkbenchServer();let browser;const pageErrors=[],violations=[];let instrumentationErrors=0;
   const started=Date.now();
   try{
     browser=await browserType.launch({headless:true});
-    const context=await browser.newContext({viewport:{width:1280,height:800}});
+    const context=await browser.newContext(WORKBENCH_CONTEXT_OPTIONS);
     context.on('serviceworker',()=>violations.push('SERVICE_WORKER_DETECTED'));
     let page,bootstrapping=true;
     await context.route('**/*',async route=>{
@@ -83,7 +84,10 @@ async function analyze(capture,options){
       violations.push('REQUEST_BLOCKED');return route.abort('blockedbyclient');
     });
     await context.routeWebSocket('**/*',socket=>{violations.push('WEBSOCKET_BLOCKED');socket.close();});
-    page=await context.newPage();page.on('pageerror',error=>pageErrors.push(String(error)));
+    page=await context.newPage();page.on('pageerror',error=>{
+      if(isOpaqueFrameBlockInstrumentationError(error,browserName)){instrumentationErrors++;return;}
+      pageErrors.push(String(error));
+    });
     await page.addInitScript(()=>{const tools=[];Object.defineProperty(document,'modelContext',{configurable:true,value:{registerTool:async tool=>tools.push(tool)}});window.__faultlineCliTools=tools;});
     const response=await page.goto(local.origin,{waitUntil:'networkidle'});bootstrapping=false;if(!response||response.status()!==200)throw new Error('WORKBENCH_BOOT_FAILED');
     await page.waitForFunction(()=>window.faultline&&typeof window.faultline.importCapture==='function');
@@ -105,12 +109,13 @@ async function analyze(capture,options){
     const finalState=await page.evaluate(()=>window.faultline.inspect());
     const finalRun=await page.evaluate(expectedRevision=>window.faultline.run({expectedRevision}),finalState.revision);
     if(finalRun?.status!=='FAIL')fail('FAILURE_NOT_PRESERVED',3);
+    const bundle=options.bundle?await page.evaluate(expectedRevision=>window.faultline.exportEvidence({expectedRevision}),finalState.revision):null;
+    if(bundle&&(bundle.schema!=='faultline.reproduction.v1'||JSON.stringify(bundle.payload?.evidence)!==JSON.stringify(finalRun.evidence)))fail('REPRODUCTION_IDENTITY_MISMATCH',3);
     const escaped=local.requests.slice(baselineRequestCount).filter(path=>!allowedAsset(path));if(escaped.length)fail(`SANDBOX_ESCAPE_DETECTED:${escaped[0]}`,4);
     if(pageErrors.length)throw new Error(`PAGE_ERROR:${pageErrors[0]}`);
     if(violations.length)fail('SANDBOX_ESCAPE_DETECTED',4);
-    const bundle=await page.evaluate(()=>window.faultline.exportBundle());
     const finalCase=finalState.case;
-    const report={schema:'faultline.ci-report.v1',generatedAt:new Date().toISOString(),browser:browserName,durationMs:Date.now()-started,capture:captureSummary(capture),baseline:{status:imported.baseline.status,revision:imported.revision},reductions,final:{status:finalRun.status,revision:finalState.revision,sourceBytes:Object.fromEntries(['html','css','js'].map(axis=>[axis,Buffer.byteLength(String(finalCase[axis]??''))])),sourceSha256:Object.fromEntries(['html','css','js'].map(axis=>[axis,digest(finalCase[axis])])),evidence:finalRun.evidence??null},containment:{unexpectedNetworkRequests:0,pageErrors:0}};
+    const report={schema:'faultline.ci-report.v1',generatedAt:new Date().toISOString(),browser:browserName,durationMs:Date.now()-started,capture:captureSummary(capture),baseline:{status:imported.baseline.status,revision:imported.revision},reductions,final:{status:finalRun.status,revision:finalState.revision,sourceBytes:Object.fromEntries(['html','css','js'].map(axis=>[axis,Buffer.byteLength(String(finalCase[axis]??''))])),sourceSha256:Object.fromEntries(['html','css','js'].map(axis=>[axis,digest(finalCase[axis])])),evidence:finalRun.evidence??null},containment:{unexpectedNetworkRequests:0,pageErrors:0,playwrightBlockInstrumentationErrors:instrumentationErrors}};
     if(options.out)await writeJson(options.out,report);if(options.bundle)await writeJson(options.bundle,bundle);
     return report;
   }finally{if(browser)await browser.close();await new Promise(ok=>local.server.close(ok));if(violations.length)fail('SANDBOX_ESCAPE_DETECTED',4);}
@@ -123,8 +128,8 @@ async function main(){
     const file=positional[0];if(!file)fail('REPRODUCTION_PATH_REQUIRED');
     const info=await stat(file).catch(()=>null);if(!info?.isFile()||info.size>MAX_CAPTURE_FILE_BYTES)fail('INVALID_REPRODUCTION_FILE');
     let artifact;try{artifact=JSON.parse(await readFile(file,'utf8'));}catch{fail('INVALID_REPRODUCTION_JSON');}
-    if(artifact?.schema!=='faultline.reproduction.v1'||artifact.payload?.version!==1||artifact.payload?.runner!=='faultline-webmcp@0.9.0'||artifact.payload?.expected!=='FAIL'||!artifact.payload?.case)fail('INVALID_REPRODUCTION');
-    const hash=digest(JSON.stringify(artifact.payload));if(hash!==artifact.sha256)fail('REPRODUCTION_DIGEST_MISMATCH');
+    if(artifact?.schema!=='faultline.reproduction.v1'||artifact.payload?.version!==1||artifact.payload?.runner!=='faultline-webmcp@0.9.1'||artifact.payload?.expected!=='FAIL'||!artifact.payload?.case)fail('INVALID_REPRODUCTION');
+    const hash=digest(JSON.stringify(artifact.payload));if(hash!==artifact.sha256)fail('REPRODUCTION_DIGEST_MISMATCH',2);
     const c=artifact.payload.case;
     const capture={schema:'faultline.capture.v1',source:{html:c.html,css:c.css,js:c.js},oracle:c.oracle,provenance:{adapter:'reproduction-verifier'}};
     try{validateCaptureArtifact(capture);}catch(error){error.exitCode=2;throw error;}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { semanticUnits, removeUnits, ddminReduce, createRevisionStore } from '../src/reducer-engine.js';
+import { semanticUnits, removeUnits, ddminReduce, createRevisionStore, assertSemanticSource } from '../src/reducer-engine.js';
 
 test('semanticUnits exposes balanced HTML hierarchy deterministically', () => {
   const units = semanticUnits('html','<main><p>A</p><aside>B</aside></main>');
@@ -56,20 +56,35 @@ console.info('root noise');`;
   assert.equal(rootNoise.parentId,null);
 });
 
-test('semanticUnits parses ES module declarations without falling back to flat regex discovery', () => {
+test('semanticUnits rejects module-only syntax for the classic-script execution boundary', () => {
   const source=`import value from './dep.js';
 export function run(){
   const answer=value+1;
   return answer;
 }`;
-  const units=semanticUnits('js',source);
-  const exported=units.find(unit=>unit.text.startsWith('export function run()'));
-  const declaration=units.find(unit=>unit.text.trim().startsWith('const answer=value+1'));
-  const returned=units.find(unit=>unit.text.trim().startsWith('return answer'));
-  assert.ok(exported&&declaration&&returned,'module syntax must remain structurally reducible');
-  assert.equal(exported.parentId,null);
-  assert.equal(declaration.parentId,exported.id);
-  assert.equal(returned.parentId,exported.id);
+  assert.deepEqual(semanticUnits('js',source),[]);
+  assert.throws(()=>assertSemanticSource('js',source),/JAVASCRIPT_PARSE_ERROR/);
+});
+
+test('revision capacity and persisted snapshot identity are guarded before mutation',()=>{
+  const value={html:'current',css:'',js:''};
+  const persisted={version:1,revision:Number.MAX_SAFE_INTEGER,value,snapshots:[[`r${Number.MAX_SAFE_INTEGER}`,value]],ledger:[]};
+  const store=createRevisionStore({},persisted);
+  const before=store.dump();
+  assert.throws(()=>store.assertCanCommit(`r${Number.MAX_SAFE_INTEGER}`),/REVISION_EXHAUSTED/);
+  assert.throws(()=>store.commit({html:'changed'}, {}, `r${Number.MAX_SAFE_INTEGER}`),/REVISION_EXHAUSTED/);
+  assert.deepEqual(store.dump(),before);
+  assert.throws(()=>createRevisionStore({}, {...persisted,revision:Number.MAX_SAFE_INTEGER+1}),/INVALID_PERSISTED_STATE/);
+  assert.throws(()=>createRevisionStore({}, {...persisted,snapshots:[[ `r${Number.MAX_SAFE_INTEGER}`,{} ]]}),/INVALID_PERSISTED_STATE/);
+  assert.throws(()=>createRevisionStore({}, {...persisted,snapshots:[['r1',value],['r1',value]]}),/INVALID_PERSISTED_STATE/);
+  assert.throws(()=>createRevisionStore({}, {...persisted,snapshots:[['r9007199254740992',value]]}),/INVALID_PERSISTED_STATE/);
+});
+
+test('semantic discovery rejects excessive nesting and unit counts',()=>{
+  assert.throws(()=>semanticUnits('html','<div>'.repeat(65)+'</div>'.repeat(65)),/SOURCE_COMPLEXITY_LIMIT/);
+  assert.throws(()=>semanticUnits('css','a{'.repeat(66)+'color:red'+'}'.repeat(66)),/SOURCE_COMPLEXITY_LIMIT/);
+  assert.throws(()=>semanticUnits('html','<br>'.repeat(4097)),/SOURCE_COMPLEXITY_LIMIT/);
+  assert.throws(()=>semanticUnits('js',';'.repeat(60001)),/SOURCE_COMPLEXITY_LIMIT/);
 });
 
 test('removeUnits collapses selected descendants already covered by an ancestor', () => {

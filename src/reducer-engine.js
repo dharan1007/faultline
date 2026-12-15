@@ -3,22 +3,37 @@ import { parse as parseJavaScript } from '../vendor/acorn.js';
 const clone = value => JSON.parse(JSON.stringify(value));
 const MAX_REVISION_SNAPSHOTS = 32;
 const MAX_REVISION_LEDGER = 64;
+// Bound synchronous work before materializing overlapping unit text in the UI.
+const MAX_SOURCE_LENGTH = 1024 * 1024;
+const MAX_UNIT_COUNT = 4096;
+const MAX_STRUCTURE_DEPTH = 64;
+const MAX_AST_DEPTH = 128;
+const MAX_JS_TOKENS = 60000;
+const MAX_SCAN_WORK = 8 * 1024 * 1024;
+const MAX_UNIT_TEXT = 16 * 1024 * 1024;
+const complexityError = () => new Error('SOURCE_COMPLEXITY_LIMIT');
+function assertSourceLength(source){if(source.length>MAX_SOURCE_LENGTH)throw complexityError();}
+function addRecord(records,record){if(records.length>=MAX_UNIT_COUNT)throw complexityError();records.push(record);}
 const VOID_HTML_TAGS = new Set(['area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr']);
 const RAW_HTML_TAGS = new Set(['script','style']);
 
 function unitId(axis,start,end){ return `${axis}:${start}:${end}`; }
 function finishUnits(axis,source,records){
   const complete=records.filter(record=>Number.isInteger(record.end)&&record.end>record.start);
+  if(complete.length>MAX_UNIT_COUNT)throw complexityError();
   const ids=new Map(complete.map(record=>[record,unitId(axis,record.start,record.end)]));
   const nearestCompleteParent=record=>{
     let parent=record.parent;
     while(parent&&!ids.has(parent))parent=parent.parent;
     return parent||null;
   };
+  let textSize=0;
   return complete.map(record=>{
     const parent=nearestCompleteParent(record);
     let depth=0,cursor=parent;
-    while(cursor){depth++;cursor=nearestCompleteParent(cursor);}
+    while(cursor){if(++depth>MAX_STRUCTURE_DEPTH)throw complexityError();cursor=nearestCompleteParent(cursor);}
+    textSize+=record.end-record.start;
+    if(textSize>MAX_UNIT_TEXT)throw complexityError();
     return {id:ids.get(record),axis,start:record.start,end:record.end,kind:record.kind,text:source.slice(record.start,record.end),parentId:parent?ids.get(parent):null,depth};
   }).sort((a,b)=>a.start-b.start||b.end-a.end||a.depth-b.depth||a.kind.localeCompare(b.kind));
 }
@@ -47,7 +62,6 @@ function parseHtmlTag(source,start){
 function htmlUnits(source){
   const records=[];
   const stack=[];
-  const lower=source.toLowerCase();
   for(let i=0;i<source.length;){
     if(source[i]!=='<'){i++;continue;}
     if(source.startsWith('<!--',i)){
@@ -60,21 +74,22 @@ function htmlUnits(source){
     if(tag.special){i=tag.end;continue;}
     if(tag.closing){
       const top=stack.at(-1);
-      if(top?.tag===tag.tag){top.end=tag.end;records.push(top);stack.pop();}
+      if(top?.tag===tag.tag){top.end=tag.end;addRecord(records,top);stack.pop();}
       i=tag.end;
       continue;
     }
     const parent=stack.at(-1)||null;
-    if(tag.selfClosing){records.push({tag:tag.tag,start:i,end:tag.end,kind:'element',parent});i=tag.end;continue;}
+    if(tag.selfClosing){addRecord(records,{tag:tag.tag,start:i,end:tag.end,kind:'element',parent});i=tag.end;continue;}
     if(RAW_HTML_TAGS.has(tag.tag)){
-      const closeStart=lower.indexOf(`</${tag.tag}`,tag.end);
+      const closePattern=new RegExp(`</${tag.tag}(?=[\\s/>])`,'ig');closePattern.lastIndex=tag.end;
+      const closeMatch=closePattern.exec(source),closeStart=closeMatch?.index??-1;
       if(closeStart>=0){
         const closeTag=parseHtmlTag(source,closeStart);
-        if(closeTag?.closing&&closeTag.tag===tag.tag){records.push({tag:tag.tag,start:i,end:closeTag.end,kind:'element',parent});i=closeTag.end;continue;}
+        if(closeTag?.closing&&closeTag.tag===tag.tag){addRecord(records,{tag:tag.tag,start:i,end:closeTag.end,kind:'element',parent});i=closeTag.end;continue;}
       }
-      i=tag.end;
-      continue;
+      break;
     }
+    if(stack.length>=MAX_STRUCTURE_DEPTH)throw complexityError();
     stack.push({tag:tag.tag,start:i,end:null,kind:'element',parent});
     i=tag.end;
   }
@@ -92,7 +107,7 @@ function skipCssString(source,i,end){
   }
   return end;
 }
-function findCssClose(source,open,end){
+function findCssClose(source,open,end,charge){
   let depth=1,round=0,square=0;
   for(let i=open+1;i<end;i++){
     if(source.startsWith('/*',i)){i=skipCssComment(source,i,end)-1;continue;}
@@ -102,8 +117,9 @@ function findCssClose(source,open,end){
     if(source[i]==='['){square++;continue;}if(source[i]===']'){square=Math.max(0,square-1);continue;}
     if(round||square)continue;
     if(source[i]==='{')depth++;
-    else if(source[i]==='}'&&--depth===0)return i;
+    else if(source[i]==='}'&&--depth===0){charge(i-open+1);return i;}
   }
+  charge(end-open);
   return -1;
 }
 function trimmedStart(source,start,end){while(start<end&&/\s/.test(source[start]))start++;return start;}
@@ -118,7 +134,9 @@ function declarationRecord(source,start,end,parent){
   if(!name||name.startsWith('@'))return null;
   return {start:s,end:e,kind:'declaration',parent};
 }
-function scanCssBody(source,start,end,parent,records){
+function scanCssBody(source,start,end,parent,records,charge,depth=0){
+  if(depth>MAX_STRUCTURE_DEPTH)throw complexityError();
+  charge(end-start);
   let segmentStart=start,round=0,square=0;
   for(let i=start;i<end;){
     if(source.startsWith('/*',i)){i=skipCssComment(source,i,end);continue;}
@@ -130,60 +148,61 @@ function scanCssBody(source,start,end,parent,records){
     if(round||square){i++;continue;}
     if(ch===';'){
       const declaration=declarationRecord(source,segmentStart,i+1,parent);
-      if(declaration)records.push(declaration);
+      if(declaration)addRecord(records,declaration);
       segmentStart=i+1;i++;continue;
     }
     if(ch==='{'){
-      const close=findCssClose(source,i,end);
+      const close=findCssClose(source,i,end,charge);
       if(close<0)return;
       // A custom property can contain a balanced block as its value.
       if(/^\s*--[^:;{}]+:/.test(source.slice(segmentStart,i))){i=close+1;continue;}
       const ruleStart=trimmedStart(source,segmentStart,i);
       if(ruleStart<i){
         const nested={start:ruleStart,end:close+1,kind:'rule',parent};
-        records.push(nested);
-        scanCssBody(source,i+1,close,nested,records);
+        addRecord(records,nested);
+        scanCssBody(source,i+1,close,nested,records,charge,depth+1);
       }
       segmentStart=close+1;i=close+1;continue;
     }
     i++;
   }
   const declaration=declarationRecord(source,segmentStart,end,parent);
-  if(declaration)records.push(declaration);
+  if(declaration)addRecord(records,declaration);
 }
 function cssUnits(source){
-  const records=[];scanCssBody(source,0,source.length,null,records);
+  let work=0;
+  const charge=amount=>{work+=amount;if(work>MAX_SCAN_WORK)throw complexityError();};
+  const records=[];scanCssBody(source,0,source.length,null,records,charge);
   return finishUnits('css',source,records.filter(record=>record.kind!=='declaration'||record.parent));
 }
 
 const JAVASCRIPT_UNIT_CONTAINERS=new Set(['Program','BlockStatement','StaticBlock','ClassBody']);
 function parseJavaScriptProgram(source){
-  const common={ecmaVersion:'latest',allowHashBang:true,allowAwaitOutsideFunction:true};
-  try{return parseJavaScript(source,{...common,sourceType:'script',allowReturnOutsideFunction:true});}
-  catch(scriptError){
-    try{return parseJavaScript(source,{...common,sourceType:'module'});}
-    catch{throw scriptError;}
-  }
+  let tokens=0;
+  const options={ecmaVersion:'latest',allowHashBang:true,sourceType:'script',onToken:()=>{if(++tokens>MAX_JS_TOKENS)throw complexityError();}};
+  try{return parseJavaScript(source,options);}
+  catch(error){if(error?.message==='SOURCE_COMPLEXITY_LIMIT'||error instanceof RangeError)throw complexityError();throw error;}
 }
 function isAstNode(value){return Boolean(value&&typeof value==='object'&&typeof value.type==='string'&&Number.isInteger(value.start)&&Number.isInteger(value.end));}
 function jsUnitKind(node){return ['MethodDefinition','PropertyDefinition','StaticBlock'].includes(node.type)?'class_member':'statement';}
 function parserBackedJsUnits(source){
   const ast=parseJavaScriptProgram(source);
   const records=[];
-  const visit=(node,parentRecord=null,forceUnit=false)=>{
+  const visit=(node,parentRecord=null,forceUnit=false,depth=0)=>{
     if(!isAstNode(node))return;
+    if(depth>MAX_AST_DEPTH)throw complexityError();
     let currentParent=parentRecord;
     if(forceUnit&&node.type!=='EmptyStatement'){
       const record={start:node.start,end:node.end,kind:jsUnitKind(node),parent:parentRecord};
-      records.push(record);
+      addRecord(records,record);
       currentParent=record;
     }
     for(const [key,value] of Object.entries(node)){
       if(['start','end','loc','range'].includes(key))continue;
       if(Array.isArray(value)){
         const forceChildren=(JAVASCRIPT_UNIT_CONTAINERS.has(node.type)&&key==='body')||(node.type==='SwitchCase'&&key==='consequent');
-        for(const child of value)if(isAstNode(child))visit(child,currentParent,forceChildren);
-      }else if(isAstNode(value))visit(value,currentParent,false);
+      for(const child of value)if(isAstNode(child))visit(child,currentParent,forceChildren,depth+1);
+      }else if(isAstNode(value))visit(value,currentParent,false,depth+1);
     }
   };
   visit(ast,null,false);
@@ -197,10 +216,11 @@ function legacyJsUnits(source){
   return units.sort((a,b)=>a.start-b.start||a.end-b.end);
 }
 function jsUnits(source){
-  try{return parserBackedJsUnits(source);}catch{return [];}
+  try{return parserBackedJsUnits(source);}catch(error){if(error?.message==='SOURCE_COMPLEXITY_LIMIT')throw error;return [];}
 }
 export function assertSemanticSource(axis,source){
-  if(axis==='js'){try{parseJavaScriptProgram(source);}catch{throw new Error('JAVASCRIPT_PARSE_ERROR');}}
+  assertSourceLength(source);
+  if(axis==='js'){try{parseJavaScriptProgram(source);}catch(error){if(error?.message==='SOURCE_COMPLEXITY_LIMIT')throw error;throw new Error('JAVASCRIPT_PARSE_ERROR');}}
 }
 
 function trimSnapshots(snapshots,currentRevision) {
@@ -213,11 +233,15 @@ function trimSnapshots(snapshots,currentRevision) {
 
 export function semanticUnits(axis,source) {
   source=String(source??'');
+  assertSourceLength(source);
   if(axis==='html')return htmlUnits(source);
   if(axis==='css')return cssUnits(source);
   if(axis==='js')return jsUnits(source);
   throw new Error('INVALID_AXIS');
 }
+
+// Validate work bounds without requiring syntactically valid JavaScript to be loaded.
+export function assertSourceComplexity(axis,source){semanticUnits(axis,source);}
 
 export function removeUnits(source,units) {
   source=String(source??'');
@@ -234,9 +258,10 @@ export function removeUnits(source,units) {
     if(range.start<previous.end)throw new Error('OVERLAPPING_UNIT_RANGES');
     collapsed.push(range);
   }
-  let out=source;
-  for(const range of collapsed.reverse())out=out.slice(0,range.start)+out.slice(range.end);
-  return out;
+  const parts=[];let cursor=0;
+  for(const range of collapsed){parts.push(source.slice(cursor,range.start));cursor=range.end;}
+  parts.push(source.slice(cursor));
+  return parts.join('');
 }
 
 // Deletions remove a unit and its descendants. Protected descendants protect their ancestors.
@@ -307,17 +332,21 @@ export async function ddminReduce(items,evaluate,{protectedItems=[],maxTrials=10
 }
 
 function normalizePersistedState(persistedState) {
-  if (!persistedState || typeof persistedState !== 'object') return null;
-  const revision = Number(persistedState.revision);
-  if (!Number.isInteger(revision) || revision < 1 || persistedState.value === undefined) throw new Error('INVALID_PERSISTED_STATE');
-  if (!Array.isArray(persistedState.snapshots) || !Array.isArray(persistedState.ledger)) throw new Error('INVALID_PERSISTED_STATE');
+  if (persistedState===null||persistedState===undefined) return null;
+  if (typeof persistedState !== 'object'||Array.isArray(persistedState)) throw new Error('INVALID_PERSISTED_STATE');
+  const revision = persistedState.revision;
+  if (!Number.isSafeInteger(revision) || revision < 1 || persistedState.value === undefined) throw new Error('INVALID_PERSISTED_STATE');
+  if (!Array.isArray(persistedState.snapshots) || persistedState.snapshots.length > MAX_REVISION_SNAPSHOTS || !Array.isArray(persistedState.ledger)) throw new Error('INVALID_PERSISTED_STATE');
   const currentRevision = `r${revision}`;
   const snapshots = new Map();
+  let previousSnapshotRevision=0;
   for (const entry of persistedState.snapshots) {
-    if (!Array.isArray(entry) || entry.length !== 2 || !/^r[1-9]\d*$/.test(String(entry[0]))) throw new Error('INVALID_PERSISTED_STATE');
-    const snapshotRevision = Number(String(entry[0]).slice(1));
-    if (snapshotRevision > revision) throw new Error('INVALID_PERSISTED_STATE');
-    snapshots.set(String(entry[0]), clone(entry[1]));
+    if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0]!=='string' || !/^r[1-9]\d*$/.test(entry[0]) || entry[1]===undefined) throw new Error('INVALID_PERSISTED_STATE');
+    const snapshotRevision = Number(entry[0].slice(1));
+    if (!Number.isSafeInteger(snapshotRevision) || snapshotRevision <= previousSnapshotRevision || snapshotRevision > revision || snapshots.has(entry[0])) throw new Error('INVALID_PERSISTED_STATE');
+    if(entry[0]===currentRevision && JSON.stringify(entry[1])!==JSON.stringify(persistedState.value))throw new Error('INVALID_PERSISTED_STATE');
+    snapshots.set(entry[0], clone(entry[1]));
+    previousSnapshotRevision=snapshotRevision;
   }
   if (!snapshots.has(currentRevision)) snapshots.set(currentRevision, clone(persistedState.value));
   trimSnapshots(snapshots,currentRevision);
@@ -332,9 +361,10 @@ export function createRevisionStore(initialValue, persistedState=null) {
   const ledger = hydrated?.ledger ?? [];
   const current = () => `r${revision}`;
   const assertRevision = expected => { if (expected !== current()) throw new Error(`STALE_REVISION expected=${expected} current=${current()}`); };
+  const assertCanCommit = expected => { assertRevision(expected);if(revision>=Number.MAX_SAFE_INTEGER)throw new Error('REVISION_EXHAUSTED'); };
   const inspect = () => ({ revision:current(), value:clone(value), history:clone(ledger) });
   const commit = (nextValue,event={},expectedRevision=current()) => {
-    assertRevision(expectedRevision);
+    assertCanCommit(expectedRevision);
     value=clone(nextValue);
     revision++;
     snapshots.set(current(),clone(value));
@@ -345,5 +375,5 @@ export function createRevisionStore(initialValue, persistedState=null) {
   };
   const restore = (targetRevision,expectedRevision=current()) => { assertRevision(expectedRevision); if(!snapshots.has(targetRevision)) throw new Error('REVISION_NOT_FOUND'); return commit(snapshots.get(targetRevision),{kind:'restore',from:targetRevision},expectedRevision); };
   const dump = () => ({ version:1, revision, value:clone(value), snapshots:[...snapshots.entries()].map(([rev,snapshot])=>[rev,clone(snapshot)]), ledger:clone(ledger) });
-  return { inspect, commit, restore, assertRevision, snapshot:rev=>snapshots.has(rev)?clone(snapshots.get(rev)):undefined, dump };
+  return { inspect, commit, restore, assertRevision, assertCanCommit, snapshot:rev=>snapshots.has(rev)?clone(snapshots.get(rev)):undefined, dump };
 }

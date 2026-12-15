@@ -60,3 +60,19 @@ test('capture validation rejects shapes that canonical oracle validation cannot 
   errorCode(()=>validateCaptureArtifact({...validCapture,oracle:{...validOracle,action:{kind:'sequence',selector:'#save',steps:[{kind:'click',selector:'#save'}]}}}),'UNSUPPORTED_CAPTURE_ACTION');
   errorCode(()=>validateCaptureArtifact({...validCapture,oracle:{...validOracle,action:{kind:'sequence',steps:[{kind:'wait',durationMs:0,selector:'#save'}]}}}),'UNSUPPORTED_CAPTURE_ACTION');
 });
+
+test('oracle expectations are explicit and typed for each observable predicate',async()=>{
+  const {validateOracleBounds}=await contract();
+  for(const kind of ['dom_exists','dom_attribute','computed_style','dom_property']){
+    errorCode(()=>validateOracleBounds({kind,selector:'#save',property:'open',action:{kind:'none'}}),'INVALID_ORACLE');
+  }
+  for(const oracle of [
+    {kind:'dom_exists',equals:'true'},
+    {kind:'dom_attribute',equals:false},
+    {kind:'computed_style',equals:false},
+    {kind:'dom_property',equals:{}}
+  ])errorCode(()=>validateOracleBounds({...oracle,action:{kind:'none'}}),'INVALID_ORACLE');
+  assert.doesNotThrow(()=>validateOracleBounds({kind:'computed_style',equals:0,action:{kind:'none'}}));
+  assert.doesNotThrow(()=>validateOracleBounds({kind:'dom_attribute',equals:null,action:{kind:'none'}}));
+  assert.doesNotThrow(()=>validateOracleBounds({kind:'runtime_error',action:{kind:'none'}}));
+});

@@ -1,4 +1,4 @@
-import { semanticUnits, removeUnits, ddminReduce, createRevisionStore, assertSemanticSource } from './reducer-engine.js';
+import { semanticUnits, removeUnits, ddminReduce, createRevisionStore, assertSemanticSource, assertSourceComplexity } from './reducer-engine.js';
 import { navigationRisk } from './sandbox-policy.js';
 import { CAPTURE_SCHEMA, CAPTURE_LIMITS, normalizeCaptureArtifact, validateSourceAxes, validateOracleBounds } from './capture-contract.js';
 
@@ -123,7 +123,41 @@ function annotatedUnits(targetAxis=axis,source=value()[targetAxis],directIds=dir
     return {...unit,pinned:direct.has(unit.id),protectedByDescendant:protectedAncestors.has(unit.id),protectedByAncestor};});
 }
 function validExperiment(entry){return Boolean(entry&&typeof entry==='object'&&/^[a-z_]{1,40}$/.test(entry.kind)&&/^[A-Z_]{1,50}$/.test(entry.status)&&/^r[1-9]\d*$/.test(entry.revision)&&typeof entry.at==='string'&&entry.at.length<=40&&(!entry.evidence||typeof entry.evidence==='object'));}
-function validRevisionEntry(entry,maxRevision=Infinity){ const match=Array.isArray(entry)&&entry.length===2&&/^r([1-9]\d*)$/.exec(String(entry[0]));if(!match||Number(match[1])>maxRevision||!entry[1]?.value)return false;try{validateCase(entry[1].value);return true}catch{return false} }
+function validPinList(list,candidate){
+  if(!Array.isArray(list)||list.length>4096||new Set(list).size!==list.length)return false;
+  const byAxis=new Map();
+  for(const key of list){
+    if(typeof key!=='string')return false;
+    const separator=key.indexOf('|'),targetAxis=key.slice(0,separator),id=key.slice(separator+1);
+    if(separator<0||!['html','css','js'].includes(targetAxis)||!id)return false;
+    if(!byAxis.has(targetAxis))byAxis.set(targetAxis,new Set(semanticUnits(targetAxis,candidate[targetAxis]).map(unit=>unit.id)));
+    if(!byAxis.get(targetAxis).has(id))return false;
+  }
+  return true;
+}
+function validCaptureProvenance(value,maxRevision){
+  if(value===null||value===undefined)return true;
+  if(typeof value!=='object'||Array.isArray(value)||value.schema!==CAPTURE_SCHEMA||value.sourceUrl!==null)return false;
+  const allowed=new Set(['schema','sourceUrl','environment','provenance','diagnosticsSummary','importedAt','importedRevision']);
+  if(Object.keys(value).some(key=>!allowed.has(key)))return false;
+  if(value.environment!==null&&(!value.environment||Object.keys(value.environment).length!==1||
+    !['chromium','firefox','webkit'].includes(value.environment.browser)))return false;
+  if(!value.provenance||Object.keys(value.provenance).length!==1||
+    !['@faultline/playwright-capture','other'].includes(value.provenance.adapter))return false;
+  const summary=value.diagnosticsSummary;
+  if(!summary||Object.keys(summary).length!==3||
+    !['externalDependencies','consoleErrors','pageErrors'].every(key=>Number.isInteger(summary[key])&&summary[key]>=0&&summary[key]<=CAPTURE_LIMITS.diagnosticsEntries))return false;
+  const match=typeof value.importedRevision==='string'&&/^r([1-9]\d*)$/.exec(value.importedRevision);
+  if(!match||!Number.isSafeInteger(Number(match[1]))||Number(match[1])>maxRevision||
+    typeof value.importedAt!=='string'||value.importedAt.length>40||!Number.isFinite(Date.parse(value.importedAt)))return false;
+  return true;
+}
+function validRevisionEntry(entry,maxRevision=Infinity){
+  const match=Array.isArray(entry)&&entry.length===2&&/^r([1-9]\d*)$/.exec(String(entry[0]));
+  if(!match||!Number.isSafeInteger(Number(match[1]))||Number(match[1])>maxRevision||!entry[1]?.value)return false;
+  try{validateCase(entry[1].value);return validPinList(entry[1].pins===undefined?[]:entry[1].pins,entry[1].value)&&
+    validCaptureProvenance(entry[1].captureProvenance,Number(match[1]))}catch{return false}
+}
 function trimRuntimeHistory(){
   while(revisions.size>MAX_RUNTIME_REVISIONS){
     const oldest=revisions.keys().next().value;
@@ -221,6 +255,7 @@ function validateCase(candidate){
   const keys=Object.keys(candidate);
   if(keys.length!==4||keys.some(key=>!['html','css','js','oracle'].includes(key)))throw new Error('INVALID_CASE');
   validateSourceAxes(candidate);
+  for(const targetAxis of ['html','css','js'])assertSourceComplexity(targetAxis,candidate[targetAxis]);
   validateOracle(candidate.oracle);
   return candidate;
 }
@@ -272,6 +307,17 @@ function restoreLocal(){
     if(encoded!==null&&!raw?.store)throw new Error('INVALID_PERSISTED_STATE');
     if(raw?.store){
       validateCase(raw.store.value);
+      if(!validPinList(raw.pins===undefined?[]:raw.pins,raw.store.value))throw new Error('INVALID_PERSISTED_STATE');
+      if(!Array.isArray(raw.store.snapshots)||raw.store.snapshots.some(entry=>{
+        if(!Array.isArray(entry)||entry.length!==2)return true;
+        try{validateCase(entry[1]);return false;}catch{return true;}
+      }))throw new Error('INVALID_PERSISTED_STATE');
+      if(!Array.isArray(raw.store.ledger)||raw.store.ledger.some(entry=>{
+        const match=typeof entry?.revision==='string'&&/^r([1-9]\d*)$/.exec(entry.revision);
+        return !match||!Number.isSafeInteger(Number(match[1]))||Number(match[1])>raw.store.revision||
+          typeof entry.kind!=='string'||!/^[a-z_]{1,40}$/.test(entry.kind)||typeof entry.at!=='string'||entry.at.length>40;
+      }))throw new Error('INVALID_PERSISTED_STATE');
+      if(!validCaptureProvenance(raw.captureProvenance,raw.store.revision))throw new Error('INVALID_PERSISTED_STATE');
       if(raw.experimentLedger!==undefined&&(!Array.isArray(raw.experimentLedger)||raw.experimentLedger.length>MAX_EXPERIMENT_LEDGER||raw.experimentLedger.some(e=>!validExperiment(e))))throw new Error('INVALID_PERSISTED_STATE');
       store=createRevisionStore(fixture,raw.store);
       axis=['html','css','js'].includes(raw.axis)?raw.axis:'html';
@@ -280,7 +326,22 @@ function restoreLocal(){
       captureProvenance=raw.captureProvenance?clone(raw.captureProvenance):null;
       revisions.clear();
       const maxRevision=Number(revision().slice(1));
-      for(const entry of Array.isArray(raw.revisions)?raw.revisions.slice(-MAX_RUNTIME_REVISIONS):[]) if(validRevisionEntry(entry,maxRevision)) revisions.set(String(entry[0]),clone(entry[1]));
+      const storeSnapshots=new Map(raw.store.snapshots);
+      let previous=0;
+      if(!Array.isArray(raw.revisions)||raw.revisions.length>MAX_RUNTIME_REVISIONS)persistenceBlocked=true;
+      for(const entry of Array.isArray(raw.revisions)?raw.revisions.slice(-MAX_RUNTIME_REVISIONS):[]) {
+        if(!validRevisionEntry(entry,maxRevision)){persistenceBlocked=true;continue;}
+        const [rev,snapshot]=entry,number=Number(rev.slice(1));
+        const retained=storeSnapshots.get(rev);
+        if(number<=previous||retained===undefined||JSON.stringify(retained)!==JSON.stringify(snapshot.value)||
+          (rev===revision()&&(JSON.stringify(snapshot.value)!==JSON.stringify(value())||
+            JSON.stringify(snapshot.pins??[])!==JSON.stringify([...pins])||
+            JSON.stringify(snapshot.captureProvenance??null)!==JSON.stringify(captureProvenance)))){
+          persistenceBlocked=true;continue;
+        }
+        previous=number;
+        if(rev!==revision())revisions.set(rev,clone(snapshot));
+      }
       if(!revisions.has(revision())) revisions.set(revision(),{value:clone(value()),pins:[...pins],captureProvenance:clone(captureProvenance)});
       trimRuntimeHistory();
       return;
@@ -290,9 +351,11 @@ function restoreLocal(){
     const legacy=JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY));
     if(!legacy?.state?.value)return;
     validateCase(legacy.state.value);
+    if(!validPinList(legacy.pins===undefined?[]:legacy.pins,legacy.state.value)){persistenceBlocked=true;return;}
     if(legacy.experimentLedger!==undefined&&(!Array.isArray(legacy.experimentLedger)||legacy.experimentLedger.some(e=>!validExperiment(e)))){persistenceBlocked=true;return;}
     const match=/^r([1-9]\d*)$/.exec(String(legacy.state.revision||'r1'));
-    const legacyRevision=match?Number(match[1]):1;
+    const legacyRevision=match?Number(match[1]):NaN;
+    if(!Number.isSafeInteger(legacyRevision)||legacyRevision<1){persistenceBlocked=true;return;}
     const currentRevision=`r${legacyRevision}`;
     store=createRevisionStore(fixture,{version:1,revision:legacyRevision,value:legacy.state.value,snapshots:[[currentRevision,legacy.state.value]],ledger:Array.isArray(legacy.state.history)?legacy.state.history:[]});
     axis=['html','css','js'].includes(legacy.axis)?legacy.axis:'html';
@@ -306,7 +369,7 @@ function restoreLocal(){
       const saved=JSON.parse(localStorage.getItem(STORAGE_KEY));
       // Keep the legacy record as a recovery copy. Other versions may still use it.
     }
-  }catch{}
+  }catch{persistenceBlocked=true;}
 }
 
 function buildSandboxDocument(c,bootstrapId,{previewOnly=false,executePreview=false}={}){
@@ -407,8 +470,8 @@ function buildSandboxDocument(c,bootstrapId,{previewOnly=false,executePreview=fa
  addEventListener('click',captureNavigationAttempt,true);
  addEventListener('submit',captureFormNavigationAttempt,true);
  addEventListener('securitypolicyviolation',reportRuntimePolicyViolation,true);
- addEventListener('error',e=>{captureRuntimeError(e.error?.message??e.message??e.error??'runtime error',e.error?.name??'Error');e.preventDefault()});
- addEventListener('unhandledrejection',e=>{captureRuntimeError(e.reason?.message??e.reason??'unhandled rejection',e.reason?.name??'UnhandledRejection');e.preventDefault()});
+ addEventListener('error',e=>{if(!e.isTrusted)return;captureRuntimeError(e.error?.message??e.message??e.error??'runtime error',e.error?.name??'Error');e.preventDefault()});
+ addEventListener('unhandledrejection',e=>{if(!e.isTrusted)return;captureRuntimeError(e.reason?.message??e.reason??'unhandled rejection',e.reason?.name??'UnhandledRejection');e.preventDefault()});
  const executeCandidate=()=>{candidateExecutionStarted=true;try{const script=document.createElement('script');script.textContent=candidateSource;document.body.appendChild(script);script.remove()}catch(e){captureRuntimeError(e&&e.message||e)}};
  const waitActionTurn=durationMs=>new Promise(resolve=>schedule(resolve,durationMs));
  const performAtomicAction=action=>{
@@ -531,7 +594,7 @@ function units({targetAxis=axis}={}){
   return {revision:s.revision,targetAxis,units:annotatedUnits(targetAxis,s.value[targetAxis]).map(unit=>({id:unit.id,kind:unit.kind,text:unit.text,parentId:unit.parentId,depth:unit.depth,pinned:unit.pinned,protectedByDescendant:unit.protectedByDescendant,protectedByAncestor:unit.protectedByAncestor}))};
 }
 function commitCase(next,event,expectedRevision=revision(),nextPins=null){
-  assertWritable();validateCase(next);store.assertRevision(expectedRevision);const before=snapshotCanonical();
+  assertWritable();validateCase(next);store.assertCanCommit(expectedRevision);const before=snapshotCanonical();
   if(nextPins)pins=nextPins;
   const result=store.commit(next,event,expectedRevision);rememberRevision(result.revision,{value:clone(result.value),pins:[...pins]});persistMutation(before);render();renderPreview();return inspect(); }
 function defineOracle({expectedRevision=revision(),oracle}){ validateOracle(oracle);return commitCase({...value(),oracle:clone(oracle)},{kind:'define_oracle'},expectedRevision); }
@@ -549,7 +612,7 @@ function trustCapture({expectedRevision=revision(),capture,acknowledge=false}={}
 function applySource({expectedRevision=revision(),targetAxis=axis,source,trustedSource=false}){
   if(!['html','css','js'].includes(targetAxis))throw new Error('INVALID_AXIS');
   if(typeof source!=='string')throw new Error('INVALID_CASE');
-  store.assertRevision(expectedRevision);validateSourceAxes({...value(),[targetAxis]:source});
+  store.assertRevision(expectedRevision);validateCase({...value(),[targetAxis]:source});
   const descriptors=capturePinDescriptors(targetAxis,value()[targetAxis]);
   const remapped=resolvePinDescriptors(targetAxis,source,descriptors);
   const nextPins=new Set([...pins].filter(key=>!key.startsWith(targetAxis+'|')));
@@ -560,7 +623,7 @@ function applySource({expectedRevision=revision(),targetAxis=axis,source,trusted
 function loadCase({expectedRevision=revision(),case:nextCase,trustedSource=false}){
   assertWritable();
   validateCase(nextCase);
-  store.assertRevision(expectedRevision);
+  store.assertCanCommit(expectedRevision);
   const before=snapshotCanonical();
   pins.clear();
   captureProvenance=null;
@@ -573,14 +636,14 @@ function loadCase({expectedRevision=revision(),case:nextCase,trustedSource=false
 }
 async function importCapture({expectedRevision=revision(),capture,trustedSource=false}, {signal}={}){
   assertWritable();const normalized=normalizeCaptureArtifact(capture);
-  store.assertRevision(expectedRevision);
+  validateCase(normalized.case);store.assertCanCommit(expectedRevision);
   throwIfAborted(signal);
   if(trustedSource!==true&&!isTrustedSource(normalized.case))throw new Error('TRUSTED_SOURCE_REQUIRED');
   const baseline=await runCase(normalized.case,{signal,authorized:true});
   const repeated=await runCase(normalized.case,{signal,authorized:true});
   if(baseline.status==='FAIL'&&!compatibleFailure(baseline,repeated))throw new Error('BASELINE_UNSTABLE');
   throwIfAborted(signal);
-  store.assertRevision(expectedRevision);
+  store.assertCanCommit(expectedRevision);
   if(baseline.status==='PASS')throw new Error('CAPTURE_NOT_REPRODUCED');
   if(baseline.status!=='FAIL'){
     const reason=String(baseline.evidence?.reason||'UNRESOLVED').slice(0,160);
@@ -600,15 +663,25 @@ async function importCapture({expectedRevision=revision(),capture,trustedSource=
 }
 function resetCase({expectedRevision=revision()}={}){ return loadCase({expectedRevision,case:fixture,trustedSource:true}); }
 async function probe({expectedRevision=revision(),targetAxis=axis,unitId}, {signal}={}){ assertWritable();requireTrustedSource(value());const testedRevision=expectedRevision;store.assertRevision(testedRevision);const source=value()[targetAxis];const unit=annotatedUnits(targetAxis,source).find(u=>u.id===unitId);if(!unit)throw new Error('UNIT_NOT_FOUND');if(unit.pinned||unit.protectedByDescendant||unit.protectedByAncestor)throw new Error('UNIT_PINNED');const candidate={...value(),[targetAxis]:removeUnits(source,[unit])};const result=await runCase(candidate,{signal,authorized:true});throwIfAborted(signal);store.assertRevision(testedRevision);record('probe',result,{axis:targetAxis,unitId,mutated:false,revision:testedRevision});return {...result,mutated:false,testedRevision,canonicalRevision:revision()}; }
-function pin({expectedRevision=revision(),targetAxis=axis,unitId,pinned=true}){ assertWritable();store.assertRevision(expectedRevision);const unit=unitsFor(targetAxis).find(u=>u.id===unitId);if(!unit)throw new Error('UNIT_NOT_FOUND');const key=pinKey(targetAxis,unitId);const alreadyPinned=pins.has(key);if(alreadyPinned===pinned)return inspect();const before=snapshotCanonical();pinned?pins.add(key):pins.delete(key);const result=store.commit(value(),{kind:pinned?'pin':'unpin',axis:targetAxis,unitId},expectedRevision);rememberRevision(result.revision,{value:clone(result.value),pins:[...pins]});rememberExperiment({kind:pinned?'pin':'unpin',status:'OK',axis:targetAxis,unitId,revision:result.revision,at:new Date().toISOString()});persistMutation(before);render();return inspect(); }
+function pin({expectedRevision=revision(),targetAxis=axis,unitId,pinned=true}){
+  assertWritable();store.assertRevision(expectedRevision);
+  const unit=unitsFor(targetAxis).find(u=>u.id===unitId);if(!unit)throw new Error('UNIT_NOT_FOUND');
+  const key=pinKey(targetAxis,unitId);if(pins.has(key)===pinned)return inspect();
+  store.assertCanCommit(expectedRevision);
+  const before=snapshotCanonical();pinned?pins.add(key):pins.delete(key);
+  const result=store.commit(value(),{kind:pinned?'pin':'unpin',axis:targetAxis,unitId},expectedRevision);
+  rememberRevision(result.revision,{value:clone(result.value),pins:[...pins]});
+  rememberExperiment({kind:pinned?'pin':'unpin',status:'OK',axis:targetAxis,unitId,revision:result.revision,at:new Date().toISOString()});
+  persistMutation(before);render();return inspect();
+}
 async function reduce({expectedRevision=revision(),targetAxis=axis,maxTrials=80}={}, {signal}={}){
   assertWritable();store.assertRevision(expectedRevision);throwIfAborted(signal);
   const baseline=clone(value());
   if(!['html','css','js'].includes(targetAxis))throw new Error('INVALID_AXIS');
+  if(!Number.isInteger(maxTrials)||maxTrials<1||maxTrials>200)throw new Error('INVALID_MAX_TRIALS');
+  requireTrustedSource(baseline);
   const source=baseline[targetAxis];assertSemanticSource(targetAxis,source);const all=unitsFor(targetAxis,source);
   if(!all.length)return {status:'NO_UNITS',before:source.length,after:source.length,reduction:0,trials:0,removed:0,passes:0,revision:revision()};
-  requireTrustedSource(baseline);
-  if(!Number.isInteger(maxTrials)||maxTrials<1||maxTrials>200)throw new Error('INVALID_MAX_TRIALS');
   const pinDescriptors=capturePinDescriptors(targetAxis,source);
   const trialEvidence=[];
   let nextSource=source,reducedTrialCount=0,removedCount=0,passes=[],minimality='VERIFICATION_INCOMPLETE';
@@ -661,7 +734,7 @@ async function reduce({expectedRevision=revision(),targetAxis=axis,maxTrials=80}
   const beforeLength=source.length,after=nextSource.length,before=snapshotCanonical();
   const nextPins=new Set([...pins].filter(key=>!key.startsWith(`${targetAxis}|`)));
   for(const id of remappedPinIds)nextPins.add(pinKey(targetAxis,id));
-  pins=nextPins;
+  store.assertCanCommit(expectedRevision);pins=nextPins;
   const committed=store.commit({...baseline,[targetAxis]:nextSource},{kind:'reduce',axis:targetAxis,trials:reducedTrialCount,removed:removedCount,passes:passes.length},expectedRevision);
   rememberRevision(committed.revision,{value:clone(committed.value),pins:[...pins]});
   rememberExperiment({kind:'reduce',status:final.status,evidence:final.evidence||{},revision:committed.revision,at:new Date().toISOString(),axis:targetAxis,trials:reducedTrialCount,removed:removedCount,passes:passes.length,minimality,trialEvidence,reduction:beforeLength?1-after/beforeLength:0});
@@ -691,14 +764,21 @@ function listRevisions({limit=MAX_RUNTIME_REVISIONS}={}){
   });
   return {currentRevision,retentionLimit:MAX_RUNTIME_REVISIONS,revisions:items};
 }
-function restore({expectedRevision=revision(),targetRevision}){ assertWritable();store.assertRevision(expectedRevision);const snap=revisions.get(targetRevision);if(!snap)throw new Error('REVISION_NOT_FOUND');const before=snapshotCanonical();pins=new Set(snap.pins||[]);captureProvenance=snap.captureProvenance?clone(snap.captureProvenance):null;const result=store.commit(snap.value,{kind:'restore',from:targetRevision},expectedRevision);rememberRevision(result.revision,{value:clone(result.value),pins:[...pins],captureProvenance:clone(captureProvenance)});persistMutation(before);render();renderPreview();return inspect(); }
+function restore({expectedRevision=revision(),targetRevision}){
+  assertWritable();store.assertCanCommit(expectedRevision);
+  const snap=revisions.get(targetRevision);if(!snap)throw new Error('REVISION_NOT_FOUND');
+  const before=snapshotCanonical();pins=new Set(snap.pins||[]);captureProvenance=snap.captureProvenance?clone(snap.captureProvenance):null;
+  const result=store.commit(snap.value,{kind:'restore',from:targetRevision},expectedRevision);
+  rememberRevision(result.revision,{value:clone(result.value),pins:[...pins],captureProvenance:clone(captureProvenance)});
+  persistMutation(before);render();renderPreview();return inspect();
+}
 function exportCase(){const c=value(),safeCss=String(c.css).replace(/<\/style/gi,'<\\/style');return `<!doctype html><html><head><meta charset="utf-8"><style>${safeCss}</style></head><body>${c.html}<script>${String(c.js).replace(/<\/script/gi,'<\\/script')}<\/script></body></html>`;}
 async function exportEvidence({expectedRevision=revision()}={}){
   requireTrustedSource(value());store.assertRevision(expectedRevision);
   const result=await run({expectedRevision});store.assertRevision(expectedRevision);
   if(result.status!=='FAIL')throw new Error('EXPORT_FAILURE_NOT_REPRODUCED');
   const reduction=experimentLedger.findLast(e=>e.kind==='reduce'&&e.revision===expectedRevision)||null;
-  const payload={version:1,runner:'faultline-webmcp@0.9.0',revision:expectedRevision,case:clone(value()),expected:'FAIL',evidence:clone(result.evidence),reduction:reduction?clone(reduction):null,limits:{hostTimeoutMs:HOST_TIMEOUT_MS},limitations:['Predicate identity does not establish root cause.','Only execute reviewed source in a controlled environment.']};
+  const payload={version:1,runner:'faultline-webmcp@0.9.1',revision:expectedRevision,case:clone(value()),expected:'FAIL',evidence:clone(result.evidence),reduction:reduction?clone(reduction):null,limits:{hostTimeoutMs:HOST_TIMEOUT_MS},limitations:['Predicate identity does not establish root cause.','Only execute reviewed source in a controlled environment.']};
   const bytes=new TextEncoder().encode(JSON.stringify(payload));
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
   return {schema:'faultline.reproduction.v1',payload,sha256:[...hash].map(x=>x.toString(16).padStart(2,'0')).join('')};

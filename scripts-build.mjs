@@ -11,6 +11,18 @@ const productionFiles=[
   'src/sandbox-policy.js',
   'src/capture-contract.js',
   'src/commercial-cta.js',
+  'src/speakeasy-fx.js',
+  'src/fonts/ABCDiatype-Bold.woff2',
+  'src/fonts/ABCDiatype-Italic.woff2',
+  'src/fonts/ABCDiatype-Light.woff2',
+  'src/fonts/ABCDiatype-Medium.woff2',
+  'src/fonts/ABCDiatype-Regular.woff2',
+  'src/fonts/ABCDiatypeMono-Light.woff2',
+  'src/fonts/ABCDiatypeMono-Regular.woff2',
+  'src/fonts/Tobias-Light.woff2',
+  'src/fonts/Tobias-Regular.woff2',
+  'src/fonts/Tobias-Thin.woff2',
+  'src/fonts/speakeasy-ascii.woff2',
   'vendor/acorn.js'
 ];
 const SHA=/^[0-9a-f]{40}$/i;
@@ -48,7 +60,7 @@ for(const file of productionFiles){
 
 const source=sourceIdentity();
 rmSync('public',{recursive:true,force:true});
-mkdirSync('public/src',{recursive:true});
+mkdirSync('public/src/fonts',{recursive:true});
 mkdirSync('public/vendor',{recursive:true});
 
 const integrity={schemaVersion:1,service:'faultline-webmcp',version:'0.9.0',assets:{}};

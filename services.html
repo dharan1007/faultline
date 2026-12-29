@@ -1,18 +1,118 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FAULTLINE Paid Debugging Services</title>
 <meta name="description" content="Paid FAULTLINE debugging engagements for browser failures, production incidents, and team debugging workflows.">
-<style>body{margin:0;background:#050506;color:#f6f6f7;font:16px/1.6 system-ui,sans-serif}main{max-width:1080px;margin:auto;padding:64px 24px 96px}a{color:inherit}.eyebrow{color:#ff4f91;font-weight:800;text-transform:uppercase;letter-spacing:.12em;font-size:12px}.hero h1{font-size:clamp(38px,7vw,76px);line-height:.98;margin:.2em 0}.muted{color:#a0a2aa}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin:36px 0}.card{border:1px solid #2a2c32;border-radius:18px;padding:24px;background:#0b0b0e}.price{font-size:26px;font-weight:800}.btn{display:inline-block;padding:12px 16px;border-radius:10px;background:#ff4f91;color:#12070c;text-decoration:none;font-weight:800;margin:6px 8px 6px 0}.btn.secondary{background:#15161b;color:#fff;border:1px solid #343741}.btn[aria-disabled="true"]{opacity:.55;pointer-events:none}.section{margin-top:48px}.section h2{font-size:28px}.steps{display:grid;gap:12px}.step{border-left:3px solid #ff4f91;padding:8px 0 8px 16px}.fine{font-size:13px;color:#888b94}</style>
+<style>
+@font-face{font-family:Tobias;src:url("./src/fonts/Tobias-Thin.woff2") format("woff2");font-weight:100;font-style:normal;font-display:swap}
+@font-face{font-family:ABCDiatype;src:url("./src/fonts/ABCDiatype-Light.woff2") format("woff2");font-weight:300;font-style:normal;font-display:swap}
+@font-face{font-family:ABCDiatype;src:url("./src/fonts/ABCDiatype-Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:ABCDiatypeMono;src:url("./src/fonts/ABCDiatypeMono-Light.woff2") format("woff2");font-weight:300;font-style:normal;font-display:swap}
+:root{
+  --font-tobias:"Tobias",Georgia,serif;
+  --font-diatype:"ABCDiatype",system-ui,sans-serif;
+  --font-diatype-mono:"ABCDiatypeMono",ui-monospace,monospace;
+  --ai-canvas:#000000;
+  --ai-bone:#0f0a07;
+  --ai-paper:#17120f;
+  --ai-ink:#fafafa;
+  --ai-stone:#a8a29e;
+  --ai-hairline:rgba(250,250,250,0.16);
+  --ai-vermilion:#c83228;
+  --ai-ember:#fa873c;
+  --ai-blue:#2873d7;
+  --ai-gradient:linear-gradient(90deg, #380e12 0%, #c83228 13%, #fb873f 25%, #d2dc91 38%, #5a8250 50%, #002314 62%, #00143c 74%, #2873d7 86%, #9bc3ff 100%);
+  --ai-gradient-cycle:linear-gradient(90deg, #380e12 0%, #c83228 11.7%, #fb873f 22.5%, #b2be6e 34.2%, #5a8250 45%, #002314 55.8%, #00143c 66.6%, #2873d7 77.4%, #7daaf0 90%, #380e12 100%);
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--ai-canvas);color:var(--ai-ink);font-family:var(--font-diatype);font-weight:300;line-height:1.55}
+main{max-width:1160px;margin:auto;padding:72px 24px 96px}
+a{color:inherit}
+.eyebrow{font-family:var(--font-diatype-mono);color:var(--ai-ember);text-transform:uppercase;letter-spacing:0.1em;font-size:12px;margin:0 0 12px}
+.hero h1{font-family:var(--font-tobias);font-weight:100;letter-spacing:-0.035em;font-size:clamp(2.8rem,6vw,5rem);line-height:1;margin:0 0 20px}
+.muted{color:var(--ai-stone);max-width:66ch;font-size:1.1rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1px;background:var(--ai-hairline);border:1px solid var(--ai-hairline);margin:48px 0}
+.card{padding:28px;background:var(--ai-bone)}
+.card h2{font-family:var(--font-tobias);font-weight:100;font-size:1.9rem;line-height:1.05;margin:0 0 8px}
+.price{font-family:var(--font-diatype-mono);font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:var(--ai-stone);margin:0 0 16px}
+.btn{
+  font-family:var(--font-diatype-mono);
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  font-size:13px;
+  display:inline-flex;
+  align-items:center;
+  padding:12px 20px;
+  border-radius:0.5rem;
+  background:#f8f8f8;
+  color:#171717;
+  text-decoration:none;
+  margin:8px 10px 8px 0;
+  border:0;
+}
+.btn.secondary{background:#262629;color:#fafafa;border:1px solid var(--ai-hairline)}
+.btn[aria-disabled="true"]{opacity:0.5;pointer-events:none}
+.section{margin-top:56px;padding-top:40px;border-top:1px solid var(--ai-hairline)}
+.section h2{font-family:var(--font-tobias);font-weight:100;font-size:2.35rem;line-height:1.05;margin:0 0 20px}
+.steps{display:grid;gap:10px}
+.step{border:1px solid var(--ai-hairline);border-left:3px solid var(--ai-vermilion);background:var(--ai-paper);padding:14px 18px}
+.fine{font-family:var(--font-diatype-mono);font-size:12px;color:var(--ai-stone)}
+.footer-bar{margin-top:64px;border-top:4px solid transparent;border-image:var(--ai-gradient) 1;padding-top:20px;font-family:var(--font-diatype-mono);font-size:12px;color:var(--ai-stone)}
+</style>
 </head>
-<body><main>
-<section class="hero"><p class="eyebrow">FAULTLINE SERVICES</p><h1>Turn browser failures into reproducible evidence and fix-ready cases.</h1><p class="muted">Productized debugging engagements built around FAULTLINE capture, deterministic reduction, Playwright automation, browser-family verification, and GitHub Action integration.</p><a class="btn" data-commercial-intake href="https://tally.so/r/WOL5eP">Start paid debugging intake</a><a class="btn secondary" href="/">Open workbench</a></section>
-<section class="grid">
-<article class="card"><h2>Single Debug Sprint</h2><p class="price">Scoped fixed engagement</p><p>One reproducible browser failure. We capture the case, define the oracle, reduce irrelevant HTML/CSS/JS, verify across the agreed browser family, and return a minimal reproducer plus evidence bundle.</p></article>
-<article class="card"><h2>Production Incident</h2><p class="price">Priority triage</p><p>For severe or intermittent production failures. Acceptance depends on reproducibility, access boundary, urgency, and available capacity. SLA begins only after written acceptance and payment or invoice confirmation.</p></article>
-<article class="card"><h2>Team Debugging Retainer</h2><p class="price">Recurring support</p><p>Ongoing failure reduction, Playwright capture integration, CI regression cases, GitHub Action wiring, and team handoff procedures for repeatable debugging.</p></article>
-</section>
-<section class="section"><h2>What the engagement includes</h2><div class="steps"><div class="step"><strong>1. Intake and acceptance.</strong> We review stack, severity, reproduction quality, confidentiality, and browser targets.</div><div class="step"><strong>2. Evidence capture.</strong> FAULTLINE/Playwright capture is used where appropriate; credentials and private production secrets are never requested through the public form.</div><div class="step"><strong>3. Deterministic reduction.</strong> The failing case is minimized while preserving the oracle and causal evidence.</div><div class="step"><strong>4. Verification.</strong> The reduced case is checked against agreed Chromium, Firefox, WebKit/Safari, CI or GitHub Action targets.</div><div class="step"><strong>5. Handoff.</strong> You receive the reproducer, evidence, findings, recommended fix direction, and integration notes.</div></div></section>
-<section class="section"><h2>Commercial terms and SLA</h2><p class="muted">Submitting the intake is not a contract and does not start an SLA. A paid engagement starts only after scope is accepted and payment or invoice terms are confirmed. Any response-time or delivery commitment is stated in the accepted engagement, not implied by the public site.</p><p><a class="btn" data-commercial-intake href="https://tally.so/r/WOL5eP">Submit debugging request</a><a class="btn secondary" data-commercial-payment aria-disabled="true">Payment link issued after acceptance</a></p><p class="fine">Checkout is fail-closed: no public payment button activates unless production is built with a valid HTTPS payment URL. Provider credentials are never embedded in this page.</p></section>
-</main><script type="module" src="/src/commercial-cta.js"></script></body></html>
+<body>
+<main>
+  <section class="hero">
+    <p class="eyebrow">FAULTLINE SERVICES</p>
+    <h1>Turn browser failures into reproducible evidence and fix-ready cases.</h1>
+    <p class="muted">Productized debugging engagements built around FAULTLINE capture, deterministic reduction, Playwright automation, browser-family verification, and GitHub Action integration.</p>
+    <a class="btn" data-commercial-intake href="https://tally.so/r/WOL5eP">Start paid debugging intake</a>
+    <a class="btn secondary" href="/">Open workbench</a>
+  </section>
+
+  <section class="grid">
+    <article class="card">
+      <h2>Single Debug Sprint</h2>
+      <p class="price">Scoped fixed engagement</p>
+      <p>One reproducible browser failure. We capture the case, define the oracle, reduce irrelevant HTML/CSS/JS, verify across the agreed browser family, and return a minimal reproducer plus evidence bundle.</p>
+    </article>
+    <article class="card">
+      <h2>Production Incident</h2>
+      <p class="price">Priority triage</p>
+      <p>For severe or intermittent production failures. Acceptance depends on reproducibility, access boundary, urgency, and available capacity. SLA begins only after written acceptance and payment or invoice confirmation.</p>
+    </article>
+    <article class="card">
+      <h2>Team Debugging Retainer</h2>
+      <p class="price">Recurring support</p>
+      <p>Ongoing failure reduction, Playwright capture integration, CI regression cases, GitHub Action wiring, and team handoff procedures for repeatable debugging.</p>
+    </article>
+  </section>
+
+  <section class="section">
+    <h2>What the engagement includes</h2>
+    <div class="steps">
+      <div class="step"><strong>1. Intake and acceptance.</strong> We review stack, severity, reproduction quality, confidentiality, and browser targets.</div>
+      <div class="step"><strong>2. Evidence capture.</strong> FAULTLINE/Playwright capture is used where appropriate; credentials and private production secrets are never requested through the public form.</div>
+      <div class="step"><strong>3. Deterministic reduction.</strong> The failing case is minimized while preserving the oracle and causal evidence.</div>
+      <div class="step"><strong>4. Verification.</strong> The reduced case is checked against agreed Chromium, Firefox, WebKit/Safari, CI or GitHub Action targets.</div>
+      <div class="step"><strong>5. Handoff.</strong> You receive the reproducer, evidence, findings, recommended fix direction, and integration notes.</div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Commercial terms and SLA</h2>
+    <p class="muted">Submitting the intake is not a contract and does not start an SLA. A paid engagement starts only after scope is accepted and payment or invoice terms are confirmed. Any response-time or delivery commitment is stated in the accepted engagement, not implied by the public site.</p>
+    <p>
+      <a class="btn" data-commercial-intake href="https://tally.so/r/WOL5eP">Submit debugging request</a>
+      <a class="btn secondary" data-commercial-payment aria-disabled="true">Payment link issued after acceptance</a>
+    </p>
+    <p class="fine">Checkout is fail-closed: no public payment button activates unless production is built with a valid HTTPS payment URL. Provider credentials are never embedded in this page.</p>
+  </section>
+
+  <footer class="footer-bar">FAULTLINE · Isolated Browser Failure Reduction · Commercial Intake</footer>
+</main>
+<script type="module" src="/src/commercial-cta.js"></script>
+</body>
+</html>
